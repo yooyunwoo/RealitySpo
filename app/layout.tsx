@@ -16,12 +16,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="text-lg font-bold tracking-tight">
               현실<span className="text-accent">스포</span>
             </Link>
-            <Link
-              href="/records/new"
-              className="rounded-full bg-ink px-4 py-2 text-sm font-medium text-paper hover:opacity-90"
-            >
-              경험 기록 쓰기
-            </Link>
+            <div className="flex items-center gap-4">
+              <Link href="/records" className="text-sm font-medium hover:underline">
+                공개 기록
+              </Link>
+              <Link
+                href="/records/new"
+                className="rounded-full bg-ink px-4 py-2 text-sm font-medium text-paper hover:opacity-90"
+              >
+                경험 기록 쓰기
+              </Link>
+            </div>
           </nav>
         </header>
         <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-10">{children}</main>

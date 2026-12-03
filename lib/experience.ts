@@ -96,6 +96,34 @@ export type Topic = {
 };
 export type Category = { id: string; name: string; topics: Topic[] };
 
+/**
+ * 누구나 볼 수 있는 공개 기록. 작성자를 알 수 있는 정보는 없고, 시점은 날짜(한국 시간, YYYY-MM-DD)까지만 담는다.
+ */
+export type PublicRecord = {
+  id: string;
+  category: { id: string; name: string };
+  topic: { id: string; name: string; items: CommonItem[] } | null;
+  writingType: WritingType;
+  expectation: ItemValues;
+  reality: ItemValues;
+  retryAdvice: string | null;
+  tags: { groupId: string; groupName: string; valueId: string; valueName: string }[];
+  createdDate: string;
+  /** 사전 기록형만: 사전 예상을 마지막으로 정한 날부터 현실을 추가한 날까지의 일수 */
+  daysFromExpectationToReality: number | null;
+};
+
+/** ISO 시각 → 한국 시간 기준 날짜 "YYYY-MM-DD" */
+export function toKoreanDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+}
+
+/** 두 ISO 시각 사이의 날짜 차이(한국 시간 기준 달력 일수) */
+export function daysBetween(fromIso: string, toIso: string): number {
+  const toUtcDay = (iso: string) => Date.parse(`${toKoreanDate(iso)}T00:00:00Z`);
+  return Math.round((toUtcDay(toIso) - toUtcDay(fromIso)) / 86_400_000);
+}
+
 /** 작성자 본인에게 보여 주는 경험 기록 */
 export type OwnerRecord = {
   id: string;

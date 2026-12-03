@@ -4,11 +4,14 @@ import { randomBytes } from "node:crypto";
 import type { Client, Row } from "@libsql/client";
 import { getDb } from "./db";
 import {
+  daysBetween,
   isCommonItem,
   isWritingType,
+  toKoreanDate,
   type CommonItem,
   type ItemValues,
   type OwnerRecord,
+  type PublicRecord,
 } from "./experience";
 import { hashPassword, verifyPassword } from "./password";
 import { parseRecordPatch, type NewRecord } from "./record-input";
@@ -71,13 +74,17 @@ export async function createRecord(record: NewRecord): Promise<string> {
 /** 기록 비밀번호가 맞을 때만 기록 행을 돌려준다. */
 type Access = { kind: "ok"; row: Row } | { kind: "not-found" } | { kind: "wrong-password" };
 
+const RECORD_SELECT = `SELECT r.*, c.name AS category_name, t.name AS topic_name, t.items AS topic_items
+  FROM records r
+  JOIN categories c ON c.id = r.category_id
+  LEFT JOIN topics t ON t.id = r.topic_id`;
+
+/** 공개 기록의 조건: 작성자가 공개했고, 현실이 있고, 운영자가 숨기지 않았다. */
+const IS_PUBLIC_RECORD = "r.is_public = 1 AND r.reality_added_at IS NOT NULL AND r.is_hidden = 0";
+
 async function loadRow(db: Client, id: string): Promise<Row | undefined> {
   const result = await db.execute({
-    sql: `SELECT r.*, c.name AS category_name, t.name AS topic_name, t.items AS topic_items
-          FROM records r
-          JOIN categories c ON c.id = r.category_id
-          LEFT JOIN topics t ON t.id = r.topic_id
-          WHERE r.id = ?`,
+    sql: `${RECORD_SELECT} WHERE r.id = ?`,
     args: [id],
   });
   return result.rows[0];
@@ -98,17 +105,38 @@ function topicItems(row: Row): CommonItem[] {
     : [];
 }
 
-async function toOwnerRecord(db: Client, row: Row): Promise<OwnerRecord> {
-  const id = String(row.id);
-  const tags = await db.execute({
-    sql: `SELECT g.id AS group_id, g.name AS group_name, v.id AS value_id, v.name AS value_name
+type RecordTag = OwnerRecord["tags"][number];
+
+/** 여러 경험 기록의 조건 태그를 한 번에 읽는다. */
+async function loadTags(db: Client, ids: string[]): Promise<Map<string, RecordTag[]>> {
+  const byRecord = new Map<string, RecordTag[]>();
+  if (ids.length === 0) return byRecord;
+  const result = await db.execute({
+    sql: `SELECT rt.record_id, g.id AS group_id, g.name AS group_name, v.id AS value_id, v.name AS value_name
           FROM record_tags rt
           JOIN tag_values v ON v.id = rt.tag_value_id
           JOIN tag_groups g ON g.id = v.tag_group_id
-          WHERE rt.record_id = ?
+          WHERE rt.record_id IN (${ids.map(() => "?").join(", ")})
           ORDER BY g.sort_order, g.name`,
-    args: [id],
+    args: ids,
   });
+  for (const tag of result.rows) {
+    const recordId = String(tag.record_id);
+    const list = byRecord.get(recordId) ?? [];
+    list.push({
+      groupId: String(tag.group_id),
+      groupName: String(tag.group_name),
+      valueId: String(tag.value_id),
+      valueName: String(tag.value_name),
+    });
+    byRecord.set(recordId, list);
+  }
+  return byRecord;
+}
+
+async function toOwnerRecord(db: Client, row: Row): Promise<OwnerRecord> {
+  const id = String(row.id);
+  const tags = (await loadTags(db, [id])).get(id) ?? [];
 
   const items = topicItems(row);
   const pick = (prefix: "expectation" | "reality"): ItemValues => {
@@ -132,12 +160,7 @@ async function toOwnerRecord(db: Client, row: Row): Promise<OwnerRecord> {
     expectation: pick("expectation"),
     reality: realityAddedAt ? pick("reality") : null,
     retryAdvice: row.retry_advice ? String(row.retry_advice) : null,
-    tags: tags.rows.map((tag) => ({
-      groupId: String(tag.group_id),
-      groupName: String(tag.group_name),
-      valueId: String(tag.value_id),
-      valueName: String(tag.value_name),
-    })),
+    tags,
     isPublic: Number(row.is_public) === 1,
     createdAt: String(row.created_at),
     expectationUpdatedAt: String(row.expectation_updated_at),
@@ -192,6 +215,9 @@ export async function updateRecord(
   if (patch.retryAdvice !== undefined && !hasReality && !patch.reality) {
     return { kind: "conflict", errors: ["다시 한다면?은 현실을 추가할 때 함께 남길 수 있습니다."] };
   }
+  if (patch.isPublic && !hasReality && !patch.reality) {
+    return { kind: "conflict", errors: ["현실을 추가한 뒤에 공개할 수 있습니다. 진행 중 기록은 본인만 볼 수 있습니다."] };
+  }
 
   const now = new Date().toISOString();
   const statements = [];
@@ -220,6 +246,12 @@ export async function updateRecord(
       args: [patch.retryAdvice, id],
     });
   }
+  if (patch.isPublic !== undefined) {
+    statements.push({
+      sql: "UPDATE records SET is_public = ? WHERE id = ?",
+      args: [patch.isPublic ? 1 : 0, id],
+    });
+  }
   const results = await db.batch(statements, "write");
   if (patch.expectation && results[0].rowsAffected === 0) {
     return { kind: "conflict", errors: [EXPECTATION_LOCKED] };
@@ -228,4 +260,98 @@ export async function updateRecord(
   const reloaded = await loadRow(db, id);
   if (!reloaded) return { kind: "not-found" };
   return { kind: "found", record: await toOwnerRecord(db, reloaded) };
+}
+
+function toPublicRecord(row: Row, tags: RecordTag[]): PublicRecord {
+  const items = topicItems(row);
+  const pick = (prefix: "expectation" | "reality"): ItemValues => {
+    const values: ItemValues = {};
+    for (const item of items) {
+      const value = nullableNumber(row[`${prefix}_${item}`]);
+      if (value !== null) values[item] = value;
+    }
+    return values;
+  };
+  const writingType = String(row.writing_type);
+  if (!isWritingType(writingType)) throw new Error("알 수 없는 작성 유형");
+  const realityAddedAt = String(row.reality_added_at);
+
+  // 작성자를 알 수 있는 정보(비밀번호 해시, 정확한 시각, 공개·숨김 상태)는 담지 않는다.
+  return {
+    id: String(row.id),
+    category: { id: String(row.category_id), name: String(row.category_name) },
+    topic: row.topic_id ? { id: String(row.topic_id), name: String(row.topic_name), items } : null,
+    writingType,
+    expectation: pick("expectation"),
+    reality: pick("reality"),
+    retryAdvice: row.retry_advice ? String(row.retry_advice) : null,
+    tags,
+    createdDate: toKoreanDate(String(row.created_at)),
+    daysFromExpectationToReality:
+      writingType === "pre-record" ? daysBetween(String(row.expectation_updated_at), realityAddedAt) : null,
+  };
+}
+
+export type PublicLookup =
+  | { kind: "found"; record: PublicRecord }
+  | { kind: "not-found" }
+  | { kind: "not-public" };
+
+/** 비밀번호 없이 고유 주소로 공개 기록을 본다. 공개 기록이 아니면 내용을 돌려주지 않는다. */
+export async function getPublicRecord(id: string): Promise<PublicLookup> {
+  const db = await getDb();
+  const result = await db.execute({ sql: `${RECORD_SELECT} WHERE r.id = ? AND ${IS_PUBLIC_RECORD}`, args: [id] });
+  const row = result.rows[0];
+  if (!row) {
+    const exists = await db.execute({ sql: "SELECT 1 FROM records WHERE id = ?", args: [id] });
+    return exists.rows.length > 0 ? { kind: "not-public" } : { kind: "not-found" };
+  }
+  const tags = (await loadTags(db, [id])).get(id) ?? [];
+  return { kind: "found", record: toPublicRecord(row, tags) };
+}
+
+export const PUBLIC_LIST_LIMIT = 100;
+
+/**
+ * 동일 조건의 공개 기록 목록 (최근에 현실이 추가된 순).
+ * tagValueIds를 모두 가진 기록만 나온다. 고르지 않은 조건 태그 그룹은 어떤 값이든 상관없다.
+ */
+export async function listPublicRecords(filter: {
+  topicId: string | null;
+  tagValueIds: string[];
+}): Promise<PublicRecord[]> {
+  const db = await getDb();
+  const tagIds = [...new Set(filter.tagValueIds)];
+  const tagCondition = tagIds.length
+    ? `AND (SELECT COUNT(*) FROM record_tags rt WHERE rt.record_id = r.id
+              AND rt.tag_value_id IN (${tagIds.map(() => "?").join(", ")})) = ?`
+    : "";
+  const result = await db.execute({
+    sql: `${RECORD_SELECT}
+          WHERE ${IS_PUBLIC_RECORD}
+            AND (? IS NULL OR r.topic_id = ?)
+            ${tagCondition}
+          ORDER BY r.reality_added_at DESC, r.id
+          LIMIT ${PUBLIC_LIST_LIMIT}`,
+    args: [filter.topicId, filter.topicId, ...(tagIds.length ? [...tagIds, tagIds.length] : [])],
+  });
+  const tags = await loadTags(db, result.rows.map((row) => String(row.id)));
+  return result.rows.map((row) => toPublicRecord(row, tags.get(String(row.id)) ?? []));
+}
+
+export type DeleteResult = { kind: "deleted" } | { kind: "not-found" } | { kind: "wrong-password" };
+
+/** 기록 비밀번호로 경험 기록을 지운다. 되돌릴 수 없다. */
+export async function deleteRecord(id: string, password: string | null): Promise<DeleteResult> {
+  const db = await getDb();
+  const access = await accessRecord(db, id, password);
+  if (access.kind !== "ok") return access;
+  await db.batch(
+    [
+      { sql: "DELETE FROM record_tags WHERE record_id = ?", args: [id] },
+      { sql: "DELETE FROM records WHERE id = ?", args: [id] },
+    ],
+    "write",
+  );
+  return { kind: "deleted" };
 }

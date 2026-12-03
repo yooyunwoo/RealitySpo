@@ -150,6 +150,8 @@ export type RecordPatch = {
   reality?: ItemValues;
   /** null이면 지운다 */
   retryAdvice?: string | null;
+  /** 공개 여부. 공개는 현실이 있을 때만 할 수 있다. */
+  isPublic?: boolean;
 };
 
 export type PatchParseResult = { ok: true; patch: RecordPatch } | { ok: false; errors: string[] };
@@ -175,6 +177,11 @@ export function parseRecordPatch(body: unknown, topic: Pick<Topic, "items">): Pa
   if (body.retryAdvice !== undefined) {
     const advice = parseRetryAdvice(body.retryAdvice, errors);
     if (advice !== undefined) patch.retryAdvice = advice;
+  }
+
+  if (body.isPublic !== undefined) {
+    if (typeof body.isPublic !== "boolean") errors.push("공개 여부가 올바르지 않습니다.");
+    else patch.isPublic = body.isPublic;
   }
 
   if (errors.length > 0) return { ok: false, errors };

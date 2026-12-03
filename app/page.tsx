@@ -50,6 +50,12 @@ export default function Home() {
           >
             경험 기록 쓰기
           </Link>
+          <Link
+            href="/records"
+            className="rounded-full border border-ink px-5 py-2.5 font-medium hover:bg-ink hover:text-paper"
+          >
+            다른 사람들의 현실 보기
+          </Link>
         </div>
         <p className="text-xs text-muted">로그인은 필요 없습니다. 기록마다 정하는 기록 비밀번호로 내 기록을 지킵니다.</p>
       </section>

@@ -2,7 +2,12 @@
 import { GET as getCatalogRoute } from "@/app/api/catalog/route";
 import { POST as createRecordRoute } from "@/app/api/records/route";
 import { POST as openRecordRoute } from "@/app/api/records/[id]/open/route";
-import { PATCH as updateRecordRoute } from "@/app/api/records/[id]/route";
+import {
+  DELETE as deleteRecordRoute,
+  GET as getPublicRecordRoute,
+  PATCH as updateRecordRoute,
+} from "@/app/api/records/[id]/route";
+import { GET as listPublicRecordsRoute } from "@/app/api/public-records/route";
 
 const BASE = "http://localhost";
 
@@ -35,6 +40,26 @@ export async function updateRecord(id: string, body: unknown) {
     body: JSON.stringify(body),
   });
   return updateRecordRoute(request, { params: Promise.resolve({ id }) });
+}
+
+export async function deleteRecord(id: string, body: unknown) {
+  const request = new Request(`${BASE}/api/records/${id}`, {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return deleteRecordRoute(request, { params: Promise.resolve({ id }) });
+}
+
+export async function getPublicRecord(id: string) {
+  return getPublicRecordRoute(new Request(`${BASE}/api/records/${id}`), { params: Promise.resolve({ id }) });
+}
+
+export async function listPublicRecords(query: { topicId?: string; tags?: string[] } = {}) {
+  const params = new URLSearchParams();
+  if (query.topicId) params.set("topicId", query.topicId);
+  for (const tag of query.tags ?? []) params.append("tag", tag);
+  return listPublicRecordsRoute(new Request(`${BASE}/api/public-records?${params}`));
 }
 
 /** 첫 세부 주제의 조건 태그를 그룹마다 하나씩 고른 값 */

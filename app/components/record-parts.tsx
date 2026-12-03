@@ -1,0 +1,124 @@
+// 경험 기록을 보여 주는 조각들. 상태가 없어서 서버·클라이언트 컴포넌트 어디서든 쓸 수 있다.
+import Link from "next/link";
+import {
+  COMMON_ITEM_INFO,
+  DIFFICULTY_SCALE,
+  WRITING_TYPE_INFO,
+  describeChange,
+  formatItemValue,
+  type CommonItem,
+  type ItemValues,
+  type PublicRecord,
+} from "@/lib/experience";
+
+function valueText(values: ItemValues | null, item: CommonItem): string {
+  const value = values?.[item];
+  if (value === undefined) return "—";
+  const text = formatItemValue(item, value);
+  if (item !== "difficulty") return text;
+  const description = DIFFICULTY_SCALE.find((step) => step.score === value)?.description;
+  return description ? `${text} · ${description}` : text;
+}
+
+const CHANGE_STYLE = {
+  more: "text-accent",
+  less: "text-expect",
+  same: "text-muted",
+} as const;
+
+function ChangeText({ item, expected, actual }: { item: CommonItem; expected?: number; actual?: number }) {
+  if (expected === undefined || actual === undefined) return <span className="text-muted">—</span>;
+  const change = describeChange(item, expected, actual);
+  return <span className={`font-medium ${CHANGE_STYLE[change.direction]}`}>{change.text}</span>;
+}
+
+/** 공통 항목별 사전 예상 · 현실 · 차이 표 */
+export function ComparisonTable({
+  items,
+  expectation,
+  reality,
+}: {
+  items: CommonItem[];
+  expectation: ItemValues;
+  reality: ItemValues | null;
+}) {
+  return (
+    <div className="overflow-x-auto rounded-2xl border border-line bg-card">
+      <table className="w-full text-left text-sm">
+        <thead className="border-b border-line">
+          <tr>
+            <th className="px-4 py-3 font-medium text-muted">항목</th>
+            <th className="px-4 py-3 font-medium text-expect">사전 예상</th>
+            <th className="px-4 py-3 font-medium text-accent">현실</th>
+            <th className="px-4 py-3 font-medium text-muted">차이</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item} className="border-b border-line last:border-0">
+              <th className="px-4 py-3 font-medium">{COMMON_ITEM_INFO[item].label}</th>
+              <td className="px-4 py-3">{valueText(expectation, item)}</td>
+              <td className="px-4 py-3">{valueText(reality, item)}</td>
+              <td className="px-4 py-3">
+                <ChangeText item={item} expected={expectation[item]} actual={reality?.[item]} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function TagChips({ tags }: { tags: PublicRecord["tags"] }) {
+  return (
+    <>
+      {tags.map((tag) => (
+        <span key={tag.valueId} className="rounded-full border border-line px-3 py-1 text-muted">
+          {tag.groupName}: {tag.valueName}
+        </span>
+      ))}
+    </>
+  );
+}
+
+function publicMeta(record: PublicRecord): string {
+  const parts = [`작성일 ${record.createdDate}`];
+  if (record.daysFromExpectationToReality !== null) {
+    parts.push(`사전 예상 후 ${record.daysFromExpectationToReality}일 뒤 현실 추가`);
+  }
+  return parts.join(" · ");
+}
+
+/** 공개 기록 하나. compact이면 목록용으로 제목을 고유 주소 링크로 보여 준다. */
+export function PublicRecordView({ record, compact = false }: { record: PublicRecord; compact?: boolean }) {
+  const title = record.topic?.name ?? "기타";
+  return (
+    <article className="space-y-4">
+      <header className="space-y-2">
+        {!compact && <p className="text-sm text-muted">{record.category.name}</p>}
+        {compact ? (
+          <h2 className="font-bold">
+            <Link href={`/records/${record.id}`} className="hover:underline">
+              {title}
+            </Link>
+          </h2>
+        ) : (
+          <h1 className="text-2xl font-bold">{title}</h1>
+        )}
+        <div className="flex flex-wrap gap-2 text-sm">
+          <span className="rounded-full bg-ink px-3 py-1 text-paper">{WRITING_TYPE_INFO[record.writingType].label}</span>
+          <TagChips tags={record.tags} />
+        </div>
+        <p className="text-xs text-muted">{publicMeta(record)}</p>
+      </header>
+      <ComparisonTable items={record.topic?.items ?? []} expectation={record.expectation} reality={record.reality} />
+      {record.retryAdvice && (
+        <section className="rounded-2xl border border-line bg-card p-5">
+          <h3 className="mb-1 text-sm font-bold">다시 한다면?</h3>
+          <p className="whitespace-pre-wrap text-sm">{record.retryAdvice}</p>
+        </section>
+      )}
+    </article>
+  );
+}

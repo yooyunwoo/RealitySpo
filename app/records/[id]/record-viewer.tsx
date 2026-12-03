@@ -1,30 +1,31 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { ItemInputs, toDraft, toValues, type ItemDraft } from "@/app/components/item-inputs";
+import { ComparisonTable, PublicRecordView, TagChips } from "@/app/components/record-parts";
 import {
-  COMMON_ITEM_INFO,
-  DIFFICULTY_SCALE,
   RETRY_ADVICE_MAX_LENGTH,
   WRITING_TYPE_INFO,
-  describeChange,
   formatDate,
-  formatItemValue,
-  type CommonItem,
-  type ItemValues,
   type OwnerRecord,
+  type PublicRecord,
 } from "@/lib/experience";
-import { rememberRecord } from "@/lib/recent-records";
+import { forgetRecord, rememberRecord } from "@/lib/recent-records";
 
 /**
- * 기록 비밀번호를 받아 경험 기록을 연다.
+ * 경험 기록 화면.
+ * - 공개 기록이면 누구나 내용을 보고, 작성자는 아래에서 기록 비밀번호로 열어 관리한다.
+ * - 공개 기록이 아니면 기록 비밀번호를 받아 연다.
  * 비밀번호는 서버에 본문으로만 보내고, 이 화면에 머무는 동안만 메모리에 둔다 (브라우저에 저장하지 않는다).
  */
-export function RecordViewer({ id }: { id: string }) {
+export function RecordViewer({ id, publicRecord }: { id: string; publicRecord: PublicRecord | null }) {
   const [password, setPassword] = useState("");
   const [record, setRecord] = useState<OwnerRecord | null>(null);
+  const [deleted, setDeleted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [ownerFormOpen, setOwnerFormOpen] = useState(!publicRecord);
 
   async function open(event: React.FormEvent) {
     event.preventDefault();
@@ -56,12 +57,36 @@ export function RecordViewer({ id }: { id: string }) {
     }
   }
 
-  if (record) return <RecordDetail record={record} password={password} onUpdated={setRecord} />;
+  if (deleted) {
+    return (
+      <div className="mx-auto max-w-sm space-y-3 rounded-2xl border border-line bg-card p-6 text-center">
+        <h1 className="text-xl font-bold">경험 기록을 삭제했습니다</h1>
+        <p className="text-sm text-muted">이 기록은 더 이상 어디에서도 볼 수 없습니다.</p>
+        <Link href="/" className="inline-block rounded-full bg-ink px-5 py-2.5 font-medium text-paper">
+          처음으로
+        </Link>
+      </div>
+    );
+  }
 
-  return (
+  if (record) {
+    return (
+      <RecordDetail
+        record={record}
+        password={password}
+        onUpdated={setRecord}
+        onDeleted={() => {
+          forgetRecord(record.id);
+          setDeleted(true);
+        }}
+      />
+    );
+  }
+
+  const ownerForm = (
     <form onSubmit={open} className="mx-auto max-w-sm space-y-4 rounded-2xl border border-line bg-card p-6">
       <div>
-        <h1 className="text-xl font-bold">비공개 경험 기록</h1>
+        <h1 className="text-xl font-bold">{publicRecord ? "작성자로 열기" : "비공개 경험 기록"}</h1>
         <p className="mt-1 text-sm text-muted">작성할 때 정한 기록 비밀번호를 입력해 주세요.</p>
       </div>
       <input
@@ -88,29 +113,27 @@ export function RecordViewer({ id }: { id: string }) {
       </button>
     </form>
   );
-}
 
-function valueText(values: ItemValues | null, item: CommonItem): string {
-  const value = values?.[item];
-  if (value === undefined) return "—";
-  const text = formatItemValue(item, value);
-  if (item !== "difficulty") return text;
-  const description = DIFFICULTY_SCALE.find((step) => step.score === value)?.description;
-  return description ? `${text} · ${description}` : text;
-}
+  if (!publicRecord) return ownerForm;
 
-const CHANGE_STYLE = {
-  more: "text-accent",
-  less: "text-expect",
-  same: "text-muted",
-} as const;
-
-function ChangeCell({ record, item }: { record: OwnerRecord; item: CommonItem }) {
-  const expected = record.expectation[item];
-  const actual = record.reality?.[item];
-  if (expected === undefined || actual === undefined) return <span className="text-muted">—</span>;
-  const change = describeChange(item, expected, actual);
-  return <span className={`font-medium ${CHANGE_STYLE[change.direction]}`}>{change.text}</span>;
+  return (
+    <div className="space-y-10">
+      <PublicRecordView record={publicRecord} />
+      <div className="border-t border-line pt-6">
+        {ownerFormOpen ? (
+          ownerForm
+        ) : (
+          <button
+            type="button"
+            onClick={() => setOwnerFormOpen(true)}
+            className="text-sm text-muted underline underline-offset-4 hover:text-ink"
+          >
+            작성자라면 기록 비밀번호로 열어 고치거나 공개를 거둘 수 있습니다
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 type EditMode = "expectation" | "reality" | null;
@@ -119,10 +142,12 @@ function RecordDetail({
   record,
   password,
   onUpdated,
+  onDeleted,
 }: {
   record: OwnerRecord;
   password: string;
   onUpdated: (record: OwnerRecord) => void;
+  onDeleted: () => void;
 }) {
   const [mode, setMode] = useState<EditMode>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -144,11 +169,7 @@ function RecordDetail({
           <span className="rounded-full bg-ink px-3 py-1 text-paper">{WRITING_TYPE_INFO[record.writingType].label}</span>
           <span className="rounded-full border border-line px-3 py-1">{record.isPublic ? "공개" : "비공개"}</span>
           {inProgress && <span className="rounded-full bg-expect-soft px-3 py-1 text-expect">진행 중</span>}
-          {record.tags.map((tag) => (
-            <span key={tag.valueId} className="rounded-full border border-line px-3 py-1 text-muted">
-              {tag.groupName}: {tag.valueName}
-            </span>
-          ))}
+          <TagChips tags={record.tags} />
         </div>
         <p className="text-xs text-muted">
           작성일 {formatDate(record.createdAt)}
@@ -164,30 +185,7 @@ function RecordDetail({
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-2xl border border-line bg-card">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-line">
-            <tr>
-              <th className="px-4 py-3 font-medium text-muted">항목</th>
-              <th className="px-4 py-3 font-medium text-expect">사전 예상</th>
-              <th className="px-4 py-3 font-medium text-accent">현실</th>
-              <th className="px-4 py-3 font-medium text-muted">차이</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item} className="border-b border-line last:border-0">
-                <th className="px-4 py-3 font-medium">{COMMON_ITEM_INFO[item].label}</th>
-                <td className="px-4 py-3">{valueText(record.expectation, item)}</td>
-                <td className="px-4 py-3">{valueText(record.reality, item)}</td>
-                <td className="px-4 py-3">
-                  <ChangeCell record={record} item={item} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ComparisonTable items={items} expectation={record.expectation} reality={record.reality} />
 
       {inProgress && (
         <p className="rounded-lg bg-expect-soft px-4 py-3 text-sm text-expect">
@@ -259,6 +257,22 @@ function RecordDetail({
           onSaved={(updated) =>
             saved(updated, inProgress ? "현실을 추가했습니다. 이제 사전 예상은 고칠 수 없습니다." : "현실을 고쳤습니다.")
           }
+        />
+      )}
+
+      {mode === null && (
+        <SharingPanel
+          record={record}
+          password={password}
+          onSaved={(updated) =>
+            saved(
+              updated,
+              updated.isPublic
+                ? "공개했습니다. 이제 누구나 고유 주소와 공개 기록 목록에서 볼 수 있습니다."
+                : "비공개로 바꿨습니다. 공개 기록 목록에서 바로 빠졌습니다.",
+            )
+          }
+          onDeleted={onDeleted}
         />
       )}
     </article>
@@ -431,5 +445,114 @@ function RealityEditor({ record, password, onCancel, onSaved }: EditorProps) {
         </label>
       )}
     </EditorShell>
+  );
+}
+
+/** 공개 여부 바꾸기와 삭제 */
+function SharingPanel({
+  record,
+  password,
+  onSaved,
+  onDeleted,
+}: {
+  record: OwnerRecord;
+  password: string;
+  onSaved: (record: OwnerRecord) => void;
+  onDeleted: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const canPublish = record.reality !== null;
+
+  async function togglePublic() {
+    setBusy(true);
+    setErrors([]);
+    const result = await patchRecord(record.id, { password, isPublic: !record.isPublic });
+    setBusy(false);
+    if (result.ok) onSaved(result.record);
+    else setErrors(result.errors);
+  }
+
+  async function remove() {
+    setBusy(true);
+    setErrors([]);
+    try {
+      const response = await fetch(`/api/records/${encodeURIComponent(record.id)}`, {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      if (response.ok) {
+        onDeleted();
+        return;
+      }
+      const payload = await response.json().catch(() => ({}));
+      setErrors(payload.errors ?? ["삭제하지 못했습니다."]);
+    } catch {
+      setErrors(["네트워크 오류로 삭제하지 못했습니다."]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-line bg-card p-6">
+      <div>
+        <h2 className="font-bold">공개 설정</h2>
+        <p className="mt-1 text-sm text-muted">
+          {record.isPublic
+            ? "지금 공개 중입니다. 누구나 고유 주소와 공개 기록 목록에서 볼 수 있습니다. 작성자는 표시되지 않습니다."
+            : canPublish
+              ? "지금은 나만 볼 수 있습니다. 공개하면 작성자 표시 없이 작성 유형, 작성 날짜, 조건 태그와 함께 보입니다."
+              : "현실을 추가한 뒤에 공개할 수 있습니다."}
+        </p>
+      </div>
+      {errors.length > 0 && (
+        <ul role="alert" className="space-y-1 rounded-lg border border-accent bg-accent-soft px-4 py-3 text-sm text-accent">
+          {errors.map((error) => (
+            <li key={error}>{error}</li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={togglePublic}
+          disabled={busy || (!record.isPublic && !canPublish)}
+          className="rounded-full border border-ink px-5 py-2.5 font-medium hover:bg-ink hover:text-paper disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink"
+        >
+          {record.isPublic ? "비공개로 바꾸기" : "공개하기"}
+        </button>
+        {confirmingDelete ? (
+          <span className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-accent">삭제하면 되돌릴 수 없습니다.</span>
+            <button
+              type="button"
+              onClick={remove}
+              disabled={busy}
+              className="rounded-full bg-accent px-4 py-2 font-medium text-white disabled:opacity-50"
+            >
+              정말 삭제
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(false)}
+              className="rounded-full px-4 py-2 text-muted hover:bg-paper"
+            >
+              취소
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmingDelete(true)}
+            className="rounded-full px-5 py-2.5 font-medium text-accent hover:bg-accent-soft"
+          >
+            삭제하기
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
