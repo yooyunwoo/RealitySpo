@@ -100,9 +100,21 @@ describe("기타 기록 작성", () => {
     expect((await createRecord(otherBody({ expectationText: "가".repeat(2001) }))).status).toBe(400);
   });
 
-  it("기타 기록에는 공통 항목 값과 조건 태그를 넣을 수 없다", async () => {
-    const numbers = otherBody({ expectation: { duration: 3, cost: 0, difficulty: 2 } });
-    expect((await createRecord(numbers)).status).toBe(400);
+  it("카테고리 기록은 글과 함께 기간·비용·난이도를 숫자로 남길 수 있고, 항목마다 비워 둘 수 있다", async () => {
+    const id = await createOther({
+      expectation: { duration: 14, cost: null, difficulty: 2 },
+      reality: { duration: 42, difficulty: 4 },
+    });
+    const record = await open(id);
+    expect(record.expectation).toEqual({ duration: 14, difficulty: 2 });
+    expect(record.reality).toEqual({ duration: 42, difficulty: 4 });
+    expect(record.other.realityText).toBe("6주 동안 방 12곳을 보고 나서야 계약했다.");
+  });
+
+  it("카테고리 기록의 숫자도 범위를 벗어나면 거부되고, 조건 태그는 넣을 수 없다", async () => {
+    expect((await createRecord(otherBody({ expectation: { difficulty: 9 } }))).status).toBe(400);
+    expect((await createRecord(otherBody({ reality: { duration: -1 } }))).status).toBe(400);
+    expect((await createRecord(otherBody({ expectation: { cost: 1.5 } }))).status).toBe(400);
     expect((await createRecord(otherBody({ tagValueIds: ["major-no"] }))).status).toBe(400);
   });
 
@@ -141,9 +153,11 @@ describe("기타 기록의 이어 쓰기", () => {
     expect((await createRecord(otherBody({ writingType: "pre-record", retryAdvice: undefined }))).status).toBe(400);
   });
 
-  it("기타 기록은 공통 항목 값으로, 세부 주제 기록은 글로 고칠 수 없다", async () => {
+  it("카테고리 기록은 글과 숫자를 함께 고칠 수 있고, 세부 주제 기록은 글로 고칠 수 없다", async () => {
     const other = await createOther();
-    expect((await updateRecord(other, { reality: { duration: 3, cost: 0, difficulty: 2 } })).status).toBe(400);
+    const edited = await updateRecord(other, { reality: { duration: 40, difficulty: 3 }, realityText: "40일 걸렸다." });
+    expect(edited.status).toBe(200);
+    expect((await edited.json()).record).toMatchObject({ reality: { duration: 40, difficulty: 3 } });
 
     const { id: topic } = await (await createRecord(retrospectiveBody())).json();
     expect((await updateRecord(topic, { realityText: "글" })).status).toBe(400);

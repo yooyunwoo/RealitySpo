@@ -29,12 +29,15 @@ export function ItemInputs({
   draft,
   onChange,
   tone,
+  optionalNumbers = false,
 }: {
   name: string;
   items: CommonItem[];
   draft: ItemDraft;
   onChange: (draft: ItemDraft) => void;
   tone: "expect" | "accent";
+  /** 기간·비용을 비워 둘 수 있게 한다 (카테고리 기록) */
+  optionalNumbers?: boolean;
 }) {
   const selected = tone === "expect" ? "border-expect bg-expect-soft" : "border-accent bg-accent-soft";
   return (
@@ -45,7 +48,10 @@ export function ItemInputs({
           const info = COMMON_ITEM_INFO[item];
           return (
             <label key={item} className="block">
-              <span className="text-sm font-medium">{info.label}</span>
+              <span className="text-sm font-medium">
+                {info.label}
+                {optionalNumbers && <span className="font-normal text-muted"> (선택)</span>}
+              </span>
               <div className="mt-1 flex items-center gap-2">
                 <input
                   type="number"
@@ -53,7 +59,7 @@ export function ItemInputs({
                   min={info.min}
                   max={info.max}
                   step={1}
-                  required
+                  required={!optionalNumbers}
                   value={draft[item] ?? ""}
                   onChange={(event) => onChange({ ...draft, [item]: event.target.value })}
                   className="w-40 rounded-lg border border-line bg-paper px-3 py-2"
@@ -65,7 +71,7 @@ export function ItemInputs({
         })}
       {items.includes("difficulty") && (
         <fieldset>
-          <legend className="text-sm font-medium">난이도 (주관적 자기평가)</legend>
+          <legend className="text-sm font-medium">난이도</legend>
           <div className="mt-2 grid gap-2 sm:grid-cols-5">
             {DIFFICULTY_SCALE.map(({ score, description }) => {
               const checked = draft.difficulty === String(score);

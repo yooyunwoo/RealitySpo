@@ -58,6 +58,36 @@ function parseItemValues(
   return values;
 }
 
+const ALL_ITEMS = Object.keys(COMMON_ITEM_INFO) as (keyof typeof COMMON_ITEM_INFO)[];
+
+/**
+ * 카테고리 기록의 기간·비용·난이도: 항목마다 비워 둘 수 있다 (null이나 빠진 칸은 값 없음).
+ * 값이 있으면 공통 항목과 같은 범위의 정수여야 한다.
+ */
+function parseOptionalItemValues(raw: unknown, partName: string, errors: string[]): ItemValues {
+  const values: ItemValues = {};
+  if (raw === undefined || raw === null) return values;
+  if (!isPlainObject(raw)) {
+    errors.push(`${partName}의 기간·비용·난이도 형식이 올바르지 않습니다.`);
+    return values;
+  }
+  for (const item of ALL_ITEMS) {
+    const value = raw[item];
+    if (value === undefined || value === null) continue;
+    const info = COMMON_ITEM_INFO[item];
+    if (typeof value !== "number" || !Number.isInteger(value)) {
+      errors.push(`${partName}의 ${info.label}은(는) 정수로 입력해 주세요.`);
+    } else if (value < info.min || value > info.max) {
+      errors.push(
+        `${partName}의 ${info.label}은(는) ${info.min}~${info.max.toLocaleString("ko-KR")}${info.unit} 사이여야 합니다.`,
+      );
+    } else {
+      values[item] = value;
+    }
+  }
+  return values;
+}
+
 function parseTags(raw: unknown, topic: Topic, errors: string[]): string[] {
   if (!Array.isArray(raw) || !raw.every((id) => typeof id === "string")) {
     errors.push("조건 태그를 골라 주세요.");
@@ -122,10 +152,8 @@ export function parseNewRecord(body: unknown, target: RecordTarget): ParseResult
     }
     tagValueIds = parseTags(body.tagValueIds, topic, errors);
   } else {
-    // `기타`: 공통 항목과 조건 태그 없이, 경험 이름과 사전 예상·현실을 글로 받는다.
-    if (present(body.expectation) || present(body.reality)) {
-      errors.push("기타 기록은 사전 예상과 현실을 글로 적습니다.");
-    }
+    // 카테고리 기록: 조건 태그 없이, 경험 이름과 사전 예상·현실을 글과 (선택) 기간·비용·난이도로 받는다.
+    expectation = parseOptionalItemValues(body.expectation, "사전 예상", errors);
     if (Array.isArray(body.tagValueIds) ? body.tagValueIds.length > 0 : present(body.tagValueIds)) {
       errors.push("기타 기록에는 조건 태그가 없습니다.");
     }
@@ -134,8 +162,8 @@ export function parseNewRecord(body: unknown, target: RecordTarget): ParseResult
     let realityText: string | null = null;
     if (writingType === "retrospective") {
       realityText = parseText(body.realityText, "현실", OTHER_TEXT_MAX_LENGTH, errors);
-      reality = {};
-    } else if (present(body.realityText)) {
+      reality = parseOptionalItemValues(body.reality, "현실", errors);
+    } else if (present(body.realityText) || present(body.reality)) {
       errors.push("사전 기록형은 경험을 마친 뒤에 현실을 추가합니다.");
     }
     other = { title, expectationText, realityText };
@@ -216,8 +244,11 @@ export function parseRecordPatch(
   const errors: string[] = [];
   const patch: RecordPatch = {};
   if (shape.isOther) {
-    if (body.expectation !== undefined || body.reality !== undefined) {
-      return { ok: false, errors: ["기타 기록은 사전 예상과 현실을 글로 적습니다."] };
+    if (body.expectation !== undefined) {
+      patch.expectation = parseOptionalItemValues(body.expectation, "사전 예상", errors);
+    }
+    if (body.reality !== undefined) {
+      patch.reality = parseOptionalItemValues(body.reality, "현실", errors);
     }
     if (body.expectationText !== undefined) {
       patch.expectationText = parseText(body.expectationText, "사전 예상", OTHER_TEXT_MAX_LENGTH, errors);

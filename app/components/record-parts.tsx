@@ -1,6 +1,7 @@
 // 경험 기록을 보여 주는 조각들. 상태가 없어서 서버·클라이언트 컴포넌트 어디서든 쓸 수 있다.
 import Link from "next/link";
 import {
+  COMMON_ITEMS,
   COMMON_ITEM_INFO,
   DIFFICULTY_SCALE,
   WRITING_TYPE_INFO,
@@ -115,14 +116,36 @@ export function TextComparison({ other }: { other: OtherContent }) {
   );
 }
 
-/** 기록 비교 영역: 세부 주제 기록은 공통 항목 표, `기타` 기록은 서술형 글 */
+/** 기록 비교 영역: 세부 주제 기록은 공통 항목 표, 카테고리 기록은 적은 숫자 표와 글 */
 export function RecordComparison({
   record,
 }: {
   record: { topic: { items: CommonItem[] } | null; other: OtherContent | null; expectation: ItemValues; reality: ItemValues | null };
 }) {
-  if (record.other) return <TextComparison other={record.other} />;
+  if (record.other) {
+    const items = COMMON_ITEMS.filter(
+      (item) => record.expectation[item] !== undefined || record.reality?.[item] !== undefined,
+    );
+    return (
+      <div className="space-y-3">
+        {items.length > 0 && <ComparisonTable items={items} expectation={record.expectation} reality={record.reality} />}
+        <TextComparison other={record.other} />
+      </div>
+    );
+  }
   return <ComparisonTable items={record.topic?.items ?? []} expectation={record.expectation} reality={record.reality} />;
+}
+
+/** 이 기록이 속한 카테고리의 리포트로 */
+export function CategoryReportLink({ category }: { category: { id: string; name: string } }) {
+  return (
+    <Link
+      href={`/records?categoryId=${encodeURIComponent(category.id)}`}
+      className="inline-block text-sm font-medium underline underline-offset-4 hover:text-accent"
+    >
+      {category.name} 리포트 보기 →
+    </Link>
+  );
 }
 
 export function TagChips({ tags }: { tags: PublicRecord["tags"] }) {
@@ -169,6 +192,7 @@ export function PublicRecordView({ record, compact = false }: { record: PublicRe
         <p className="text-xs text-muted">{publicMeta(record)}</p>
       </header>
       <RecordComparison record={record} />
+      {!compact && record.other && <CategoryReportLink category={record.category} />}
       {record.retryAdvice && (
         <section className="rounded-2xl border border-line bg-card p-4 sm:p-5">
           <h3 className="mb-1 text-sm font-bold">다시 한다면?</h3>

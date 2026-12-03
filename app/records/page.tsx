@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { PublicRecordView } from "@/app/components/record-parts";
 import { getCatalog } from "@/lib/catalog";
+import { CategoryReport, CategoryReportLoading } from "./category-report";
 import { countPublicOtherRecords, listPublicOtherRecords } from "@/lib/records";
 
 export const metadata: Metadata = { title: "다른 사람들의 현실 · 현실스포" };
@@ -42,6 +43,12 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
           </Link>
         ))}
       </nav>
+
+      {category && (
+        <Suspense key={category.id} fallback={<CategoryReportLoading />}>
+          <CategoryReport category={category} />
+        </Suspense>
+      )}
 
       {records.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line p-8 text-center text-muted">

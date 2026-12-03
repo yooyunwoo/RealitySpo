@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { ItemInputs, toValues, type ItemDraft } from "@/app/components/item-inputs";
 import { rememberRecord } from "@/lib/recent-records";
 import {
+  COMMON_ITEMS,
   OTHER_TEXT_MAX_LENGTH,
   OTHER_TITLE_MAX_LENGTH,
   RETRY_ADVICE_MAX_LENGTH,
@@ -14,12 +16,24 @@ import {
 } from "@/lib/experience";
 
 const FIELD = "mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2";
+const ITEMS = [...COMMON_ITEMS];
+
+function Part({ title, tone, children }: { title: string; tone: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-4 border-t border-line pt-5">
+      <h2 className={`font-bold ${tone}`}>{title}</h2>
+      {children}
+    </section>
+  );
+}
 
 /** 경험 기록 쓰기: 카테고리를 고르고, 경험 이름과 사전 예상·현실을 글로 남긴다. */
 export function RecordForm({ categories }: { categories: Category[] }) {
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
   const [writingType, setWritingType] = useState<WritingType>("pre-record");
   const [title, setTitle] = useState("");
+  const [expectation, setExpectation] = useState<ItemDraft>({});
+  const [reality, setReality] = useState<ItemDraft>({});
   const [expectationText, setExpectationText] = useState("");
   const [realityText, setRealityText] = useState("");
   const [retryAdvice, setRetryAdvice] = useState("");
@@ -44,7 +58,9 @@ export function RecordForm({ categories }: { categories: Category[] }) {
           categoryId,
           writingType,
           title,
+          expectation: toValues(expectation, ITEMS),
           expectationText,
+          reality: retrospective ? toValues(reality, ITEMS) : undefined,
           realityText: retrospective ? realityText : undefined,
           retryAdvice: retrospective ? retryAdvice : undefined,
         }),
@@ -133,10 +149,14 @@ export function RecordForm({ categories }: { categories: Category[] }) {
         </div>
       </fieldset>
 
-      <TextArea label="예상" value={expectationText} onChange={setExpectationText} />
+      <Part title="예상" tone="text-expect">
+        <ItemInputs name="expectation" items={ITEMS} draft={expectation} onChange={setExpectation} tone="expect" optionalNumbers />
+        <TextArea label="어떨 거라 예상했나요?" value={expectationText} onChange={setExpectationText} />
+      </Part>
       {retrospective && (
-        <>
-          <TextArea label="현실" value={realityText} onChange={setRealityText} />
+        <Part title="현실" tone="text-accent">
+          <ItemInputs name="reality" items={ITEMS} draft={reality} onChange={setReality} tone="accent" optionalNumbers />
+          <TextArea label="실제로는 어땠나요?" value={realityText} onChange={setRealityText} />
           <label className="block">
             <span className="text-sm font-medium">다시 한다면? (선택)</span>
             <textarea
@@ -147,7 +167,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
               className={FIELD}
             />
           </label>
-        </>
+        </Part>
       )}
 
       {errors.length > 0 && (

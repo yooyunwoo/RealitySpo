@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ItemInputs, toDraft, toValues, type ItemDraft } from "@/app/components/item-inputs";
-import { PublicRecordView, RecordComparison, TagChips } from "@/app/components/record-parts";
+import { CategoryReportLink, PublicRecordView, RecordComparison, TagChips } from "@/app/components/record-parts";
 import {
+  COMMON_ITEMS,
   OTHER_TEXT_MAX_LENGTH,
   RETRY_ADVICE_MAX_LENGTH,
   WRITING_TYPE_INFO,
@@ -150,6 +151,7 @@ function RecordDetail({
       )}
 
       <RecordComparison record={record} />
+      {record.other && <CategoryReportLink category={record.category} />}
 
       {record.retryAdvice && mode !== "reality" && (
         <section className="rounded-2xl border border-line bg-card p-4 sm:p-6">
@@ -335,7 +337,7 @@ type EditorProps = {
 };
 
 function ExpectationEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
-  const items = record.topic?.items ?? [];
+  const items = record.topic?.items ?? [...COMMON_ITEMS];
   const [draft, setDraft] = useState<ItemDraft>(() => toDraft(record.expectation));
   const [text, setText] = useState(record.other?.expectationText ?? "");
   const [errors, setErrors] = useState<string[]>([]);
@@ -343,7 +345,9 @@ function ExpectationEditor({ record, ownerKey, onCancel, onSaved }: EditorProps)
 
   async function submit() {
     setSaving(true);
-    const change = record.other ? { expectationText: text } : { expectation: toValues(draft, items) };
+    const change = record.other
+      ? { expectationText: text, expectation: toValues(draft, items) }
+      : { expectation: toValues(draft, items) };
     const result = await patchRecord(record.id, { ownerKey, ...change });
     setSaving(false);
     if (result.ok) onSaved(result.record);
@@ -360,7 +364,10 @@ function ExpectationEditor({ record, ownerKey, onCancel, onSaved }: EditorProps)
       onCancel={onCancel}
     >
       {record.other ? (
-        <OtherTextInput label="예상했던 것" value={text} onChange={setText} />
+        <>
+          <ItemInputs name="edit-expectation" items={items} draft={draft} onChange={setDraft} tone="expect" optionalNumbers />
+          <OtherTextInput label="어떨 거라 예상했나요?" value={text} onChange={setText} />
+        </>
       ) : (
         <ItemInputs name="edit-expectation" items={items} draft={draft} onChange={setDraft} tone="expect" />
       )}
@@ -369,7 +376,7 @@ function ExpectationEditor({ record, ownerKey, onCancel, onSaved }: EditorProps)
 }
 
 function RealityEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
-  const items = record.topic?.items ?? [];
+  const items = record.topic?.items ?? [...COMMON_ITEMS];
   const adding = !record.reality;
   const [draft, setDraft] = useState<ItemDraft>(() => toDraft(record.reality));
   const [text, setText] = useState(record.other?.realityText ?? "");
@@ -382,7 +389,7 @@ function RealityEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
     setSaving(true);
     const result = await patchRecord(record.id, {
       ownerKey,
-      ...(record.other ? { realityText: text } : { reality: toValues(draft, items) }),
+      ...(record.other ? { realityText: text, reality: toValues(draft, items) } : { reality: toValues(draft, items) }),
       retryAdvice: retryAdvice.trim() ? retryAdvice : null,
     });
     setSaving(false);
@@ -400,7 +407,10 @@ function RealityEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
       onCancel={onCancel}
     >
       {record.other ? (
-        <OtherTextInput label="실제로 겪은 것" value={text} onChange={setText} />
+        <>
+          <ItemInputs name="edit-reality" items={items} draft={draft} onChange={setDraft} tone="accent" optionalNumbers />
+          <OtherTextInput label="실제로는 어땠나요?" value={text} onChange={setText} />
+        </>
       ) : (
         <ItemInputs name="edit-reality" items={items} draft={draft} onChange={setDraft} tone="accent" />
       )}

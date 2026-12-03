@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import type { Client, Row } from "@libsql/client";
 import { getDb } from "./db";
 import {
+  COMMON_ITEMS,
   daysBetween,
   isCommonItem,
   isWritingType,
@@ -124,6 +125,11 @@ function topicItems(row: Row): CommonItem[] {
     : [];
 }
 
+/** 기록에서 읽을 공통 항목: 세부 주제 기록은 그 주제의 항목, 카테고리 기록은 기간·비용·난이도 전부(비어 있을 수 있음) */
+function recordItems(row: Row): CommonItem[] {
+  return row.topic_id ? topicItems(row) : [...COMMON_ITEMS];
+}
+
 type RecordTag = OwnerRecord["tags"][number];
 
 /** 여러 경험 기록의 조건 태그를 한 번에 읽는다. */
@@ -157,7 +163,7 @@ async function toOwnerRecord(db: Client, row: Row): Promise<OwnerRecord> {
   const id = String(row.id);
   const tags = (await loadTags(db, [id])).get(id) ?? [];
 
-  const items = topicItems(row);
+  const items = recordItems(row);
   const pick = (prefix: "expectation" | "reality"): ItemValues => {
     const values: ItemValues = {};
     for (const item of items) {
@@ -299,7 +305,7 @@ export async function updateRecord(
 }
 
 function toPublicRecord(row: Row, tags: RecordTag[]): PublicRecord {
-  const items = topicItems(row);
+  const items = recordItems(row);
   const pick = (prefix: "expectation" | "reality"): ItemValues => {
     const values: ItemValues = {};
     for (const item of items) {
