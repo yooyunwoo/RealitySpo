@@ -36,13 +36,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </header>
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-5 sm:py-10">{children}</main>
         <footer className="border-t border-line px-4 py-6 text-center text-xs text-muted">
-          <p>당신이 겪은 현실이 누군가의 준비가 됩니다.</p>
-          <p className="mt-2">
-            찾는 경험이 없나요?{" "}
-            <Link href="/suggest" className="underline underline-offset-2 hover:text-ink">
-              카테고리·주제·조건 태그 제안하기
-            </Link>
-          </p>
+          <Link href="/suggest" className="underline underline-offset-2 hover:text-ink">
+            카테고리 제안하기
+          </Link>
         </footer>
       </body>
     </html>

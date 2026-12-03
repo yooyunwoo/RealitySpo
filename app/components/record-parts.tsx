@@ -125,11 +125,6 @@ export function RecordComparison({
   return <ComparisonTable items={record.topic?.items ?? []} expectation={record.expectation} reality={record.reality} />;
 }
 
-/** `기타` 기록 표시 */
-export function OtherChip() {
-  return <span className="rounded-full border border-dashed border-line px-3 py-1 text-muted">기타 · 집계 제외</span>;
-}
-
 export function TagChips({ tags }: { tags: PublicRecord["tags"] }) {
   return (
     <>
@@ -169,7 +164,6 @@ export function PublicRecordView({ record, compact = false }: { record: PublicRe
         )}
         <div className="flex flex-wrap gap-2 text-sm">
           <span className="rounded-full bg-ink px-3 py-1 text-paper">{WRITING_TYPE_INFO[record.writingType].label}</span>
-          {record.other && <OtherChip />}
           <TagChips tags={record.tags} />
         </div>
         <p className="text-xs text-muted">{publicMeta(record)}</p>

@@ -15,7 +15,7 @@ export function RecentRecords() {
   const records = useSyncExternalStore(subscribeRecentRecords, readRecentRecords, readRecentRecordsOnServer);
   const [confirming, setConfirming] = useState<string | null>(null);
   if (records.length === 0) {
-    return <p className="text-sm text-muted">아직 이 브라우저에서 작성한 기록이 없습니다.</p>;
+    return <p className="text-sm text-muted">아직 기록이 없습니다.</p>;
   }
 
   return (
@@ -60,12 +60,9 @@ export function RecentRecords() {
       </ul>
       {confirming && (
         <p role="alert" className="text-xs text-accent">
-          목록에서 빼면 이 브라우저에서도 그 기록을 다시 고치거나 지울 수 없습니다. 기록 자체는 지워지지 않습니다.
+          빼면 이 기록을 다시 고칠 수 없습니다.
         </p>
       )}
-      <p className="text-xs text-muted">
-        목록은 이 브라우저에만 있습니다. 브라우저 데이터를 지우면 목록과 함께 기록을 고칠 수 있는 권한도 사라집니다.
-      </p>
     </div>
   );
 }

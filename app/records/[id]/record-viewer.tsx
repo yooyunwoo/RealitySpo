@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ItemInputs, toDraft, toValues, type ItemDraft } from "@/app/components/item-inputs";
-import { OtherChip, PublicRecordView, RecordComparison, TagChips } from "@/app/components/record-parts";
+import { PublicRecordView, RecordComparison, TagChips } from "@/app/components/record-parts";
 import {
   OTHER_TEXT_MAX_LENGTH,
   RETRY_ADVICE_MAX_LENGTH,
@@ -55,8 +55,7 @@ export function RecordViewer({ id, publicRecord }: { id: string; publicRecord: P
     return (
       <div className="mx-auto max-w-sm space-y-3 rounded-2xl border border-line bg-card p-4 sm:p-6 text-center">
         <h1 className="text-xl font-bold">경험 기록을 삭제했습니다</h1>
-        <p className="text-sm text-muted">이 기록은 더 이상 어디에서도 볼 수 없습니다.</p>
-        <Link href="/" className="inline-block rounded-full bg-ink px-5 py-2.5 font-medium text-paper">
+                <Link href="/" className="inline-block rounded-full bg-ink px-5 py-2.5 font-medium text-paper">
           처음으로
         </Link>
       </div>
@@ -87,7 +86,6 @@ export function RecordViewer({ id, publicRecord }: { id: string; publicRecord: P
     return (
       <div className="mx-auto max-w-sm space-y-3 rounded-2xl border border-line bg-card p-4 sm:p-6 text-center">
         <h1 className="text-xl font-bold">공개되지 않은 경험 기록입니다</h1>
-        <p className="text-sm text-muted">비공개 기록은 작성한 브라우저에서만 열 수 있습니다.</p>
         <Link href="/" className="inline-block rounded-full bg-ink px-5 py-2.5 font-medium text-paper">
           처음으로
         </Link>
@@ -135,7 +133,6 @@ function RecordDetail({
           <span className="rounded-full bg-ink px-3 py-1 text-paper">{WRITING_TYPE_INFO[record.writingType].label}</span>
           <span className="rounded-full border border-line px-3 py-1">{record.isPublic ? "공개" : "비공개"}</span>
           {inProgress && <span className="rounded-full bg-expect-soft px-3 py-1 text-expect">진행 중</span>}
-          {record.other && <OtherChip />}
           <TagChips tags={record.tags} />
         </div>
         <p className="text-xs text-muted">
@@ -153,13 +150,6 @@ function RecordDetail({
       )}
 
       <RecordComparison record={record} />
-
-      {inProgress && (
-        <p className="rounded-lg bg-expect-soft px-4 py-3 text-sm text-expect">
-          아직 현실을 추가하지 않은 진행 중 기록입니다. 본인만 볼 수 있습니다. 경험을 마치면 현실을 추가해 예상과 비교해
-          보세요.
-        </p>
-      )}
 
       {record.retryAdvice && mode !== "reality" && (
         <section className="rounded-2xl border border-line bg-card p-4 sm:p-6">
@@ -276,7 +266,7 @@ function EditorShell({
   children,
 }: {
   title: string;
-  hint: string;
+  hint?: string;
   errors: string[];
   saving: boolean;
   submitLabel: string;
@@ -294,7 +284,7 @@ function EditorShell({
     >
       <div>
         <h2 className="font-bold">{title}</h2>
-        <p className="mt-1 text-sm text-muted">{hint}</p>
+        {hint && <p className="mt-1 text-sm text-muted">{hint}</p>}
       </div>
       {children}
       {errors.length > 0 && (
@@ -363,7 +353,6 @@ function ExpectationEditor({ record, ownerKey, onCancel, onSaved }: EditorProps)
   return (
     <EditorShell
       title="사전 예상 고치기"
-      hint="현실을 추가하기 전까지만 고칠 수 있습니다. 고친 날짜가 기록에 함께 표시됩니다."
       errors={errors}
       saving={saving}
       submitLabel="사전 예상 저장"
@@ -404,7 +393,6 @@ function RealityEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
   return (
     <EditorShell
       title={adding ? "현실 추가하기" : "현실·다시 한다면? 고치기"}
-      hint={adding ? "경험을 마친 뒤 실제로 어땠는지 적어 주세요." : "오타나 빠진 조언을 고칠 수 있습니다."}
       errors={errors}
       saving={saving}
       submitLabel={adding ? "현실 추가" : "저장"}
@@ -417,8 +405,7 @@ function RealityEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
         <ItemInputs name="edit-reality" items={items} draft={draft} onChange={setDraft} tone="accent" />
       )}
       <label className="block">
-        <span className="text-sm font-medium">다시 한다면?</span>
-        <span className="block text-xs text-muted">같은 경험을 할 다음 사람에게 남기는 조언 (선택)</span>
+        <span className="text-sm font-medium">다시 한다면? (선택)</span>
         <textarea
           value={retryAdvice}
           onChange={(event) => setRetryAdvice(event.target.value)}
@@ -497,12 +484,12 @@ function SharingPanel({
         <h2 className="font-bold">공개 설정</h2>
         <p className="mt-1 text-sm text-muted">
           {record.isHidden
-            ? "운영자가 신고를 확인하고 이 기록을 숨겼습니다. 공개 설정과 상관없이 다른 사람에게 보이지 않고 집계에도 들어가지 않습니다. 삭제는 그대로 할 수 있습니다."
+            ? "운영자가 숨긴 기록입니다."
             : record.isPublic
-            ? "지금 공개 중입니다. 누구나 고유 주소와 공개 기록 목록에서 볼 수 있습니다. 작성자는 표시되지 않습니다."
+            ? "공개 중"
             : canPublish
-              ? "지금은 나만 볼 수 있습니다. 공개하면 작성자 표시 없이 작성 유형, 작성 날짜, 조건 태그와 함께 보입니다."
-              : "현실을 추가한 뒤에 공개할 수 있습니다."}
+              ? "나만 보기"
+              : "현실을 추가하면 공개할 수 있습니다."}
         </p>
       </div>
       {errors.length > 0 && (

@@ -42,7 +42,7 @@ export function FlagForm({ recordId }: { recordId: string }) {
   if (done) {
     return (
       <p role="status" className="rounded-lg bg-card px-4 py-3 text-sm text-muted">
-        신고가 접수되었습니다. 운영자가 확인한 뒤 숨기거나 삭제합니다. 신고만으로 기록이 바로 숨겨지지는 않습니다.
+        신고가 접수되었습니다.
       </p>
     );
   }
@@ -61,12 +61,7 @@ export function FlagForm({ recordId }: { recordId: string }) {
 
   return (
     <form onSubmit={submit} className="space-y-4 rounded-2xl border border-line bg-card p-4 sm:p-5">
-      <div>
-        <h2 className="font-bold">이 기록 신고하기</h2>
-        <p className="mt-1 text-sm text-muted">
-          운영자가 확인한 뒤 숨기거나 삭제합니다. 신고만으로는 기록이 숨겨지지 않습니다.
-        </p>
-      </div>
+      <h2 className="font-bold">이 기록 신고하기</h2>
       <fieldset className="space-y-2">
         <legend className="mb-2 text-sm font-medium">신고 사유</legend>
         {FLAG_REASONS.map((option) => (
@@ -90,7 +85,6 @@ export function FlagForm({ recordId }: { recordId: string }) {
           onChange={(event) => setDetail(event.target.value)}
           maxLength={FLAG_DETAIL_MAX_LENGTH}
           rows={3}
-          placeholder="운영자가 확인할 때 참고할 내용을 적어 주세요. 내 개인정보는 적지 마세요."
           className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm"
         />
       </label>
