@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #fbfaf7;
+  --ink: #1d1b18;
+  --muted: #6b665e;
+  --line: #e4e0d8;
+  --card: #ffffff;
+  --accent: #d9480f;
+  --accent-soft: #fff1e8;
+  --expect: #4263eb;
+  --expect-soft: #edf2ff;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-card: var(--card);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-expect: var(--expect);
+  --color-expect-soft: var(--expect-soft);
+  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui,
+    sans-serif;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  word-break: keep-all;
+}

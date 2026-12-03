@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "현실스포",
+  description: "하기 전에는 몰랐고, 해보고 나서야 알게 된 것들. 당신이 겪은 현실이 누군가의 준비가 됩니다.",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="ko" className="h-full antialiased">
+      <body className="min-h-full flex flex-col">
+        <header className="border-b border-line">
+          <nav className="mx-auto flex max-w-3xl items-center justify-between px-5 py-4">
+            <Link href="/" className="text-lg font-bold tracking-tight">
+              현실<span className="text-accent">스포</span>
+            </Link>
+            <Link
+              href="/records/new"
+              className="rounded-full bg-ink px-4 py-2 text-sm font-medium text-paper hover:opacity-90"
+            >
+              경험 기록 쓰기
+            </Link>
+          </nav>
+        </header>
+        <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-10">{children}</main>
+        <footer className="border-t border-line py-6 text-center text-xs text-muted">
+          당신이 겪은 현실이 누군가의 준비가 됩니다.
+        </footer>
+      </body>
+    </html>
+  );
+}

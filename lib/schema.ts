@@ -1,0 +1,134 @@
+// DB 표 구조와 초기 카탈로그(시드). 운영자는 이후 Turso 대시보드에서 카탈로그를 직접 추가한다.
+import type { InStatement } from "@libsql/client";
+
+export const SCHEMA_STATEMENTS: InStatement[] = [
+  `CREATE TABLE IF NOT EXISTS categories (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  )`,
+  // items: 이 세부 주제가 쓰는 공통 항목을 쉼표로 나열한다 (duration, cost, difficulty 중 일부 또는 전부).
+  `CREATE TABLE IF NOT EXISTS topics (
+    id TEXT PRIMARY KEY,
+    category_id TEXT NOT NULL REFERENCES categories(id),
+    name TEXT NOT NULL,
+    items TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS tag_groups (
+    id TEXT PRIMARY KEY,
+    topic_id TEXT NOT NULL REFERENCES topics(id),
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS tag_values (
+    id TEXT PRIMARY KEY,
+    tag_group_id TEXT NOT NULL REFERENCES tag_groups(id),
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  )`,
+  // 경험 기록. id는 고유 주소에 쓰는 추측할 수 없는 무작위 토큰이다.
+  // 시각은 모두 서버가 기록한 ISO 8601(UTC) 문자열이다.
+  `CREATE TABLE IF NOT EXISTS records (
+    id TEXT PRIMARY KEY,
+    category_id TEXT NOT NULL REFERENCES categories(id),
+    topic_id TEXT REFERENCES topics(id),
+    writing_type TEXT NOT NULL CHECK (writing_type IN ('pre-record', 'retrospective')),
+    expectation_duration INTEGER,
+    expectation_cost INTEGER,
+    expectation_difficulty INTEGER,
+    reality_duration INTEGER,
+    reality_cost INTEGER,
+    reality_difficulty INTEGER,
+    retry_advice TEXT,
+    is_public INTEGER NOT NULL DEFAULT 0,
+    is_hidden INTEGER NOT NULL DEFAULT 0,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expectation_updated_at TEXT NOT NULL,
+    reality_added_at TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS record_tags (
+    record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+    tag_value_id TEXT NOT NULL REFERENCES tag_values(id),
+    PRIMARY KEY (record_id, tag_value_id)
+  )`,
+];
+
+type Seed = {
+  category: { id: string; name: string; sortOrder: number };
+  topic: { id: string; name: string; items: string };
+  tagGroups: { id: string; name: string; values: { id: string; name: string }[] }[];
+};
+
+const FIRST_TOPIC: Seed = {
+  category: { id: "dev-digital", name: "개발·디지털 만들기", sortOrder: 20 },
+  topic: {
+    id: "first-vibe-coding-webapp",
+    name: "첫 바이브 코딩 웹앱 프로젝트",
+    items: "duration,cost,difficulty",
+  },
+  tagGroups: [
+    {
+      id: "major",
+      name: "전공",
+      values: [
+        { id: "major-yes", name: "전공자" },
+        { id: "major-no", name: "비전공자" },
+      ],
+    },
+    {
+      id: "dev-experience",
+      name: "개발 경험",
+      values: [
+        { id: "dev-experience-none", name: "없음" },
+        { id: "dev-experience-class", name: "수업 수준" },
+        { id: "dev-experience-project", name: "프로젝트 경험 있음" },
+      ],
+    },
+    {
+      id: "tool-cost",
+      name: "도구 비용",
+      values: [
+        { id: "tool-cost-free", name: "무료 도구만" },
+        { id: "tool-cost-paid", name: "유료 도구 사용" },
+      ],
+    },
+    {
+      id: "team-mode",
+      name: "진행 방식",
+      values: [
+        { id: "team-mode-solo", name: "개인" },
+        { id: "team-mode-team", name: "팀" },
+      ],
+    },
+  ],
+};
+
+function seedStatements(seed: Seed): InStatement[] {
+  const statements: InStatement[] = [
+    {
+      sql: "INSERT OR IGNORE INTO categories (id, name, sort_order) VALUES (?, ?, ?)",
+      args: [seed.category.id, seed.category.name, seed.category.sortOrder],
+    },
+    {
+      sql: "INSERT OR IGNORE INTO topics (id, category_id, name, items, sort_order) VALUES (?, ?, ?, ?, 0)",
+      args: [seed.topic.id, seed.category.id, seed.topic.name, seed.topic.items],
+    },
+  ];
+  seed.tagGroups.forEach((group, groupIndex) => {
+    statements.push({
+      sql: "INSERT OR IGNORE INTO tag_groups (id, topic_id, name, sort_order) VALUES (?, ?, ?, ?)",
+      args: [group.id, seed.topic.id, group.name, groupIndex],
+    });
+    group.values.forEach((value, valueIndex) => {
+      statements.push({
+        sql: "INSERT OR IGNORE INTO tag_values (id, tag_group_id, name, sort_order) VALUES (?, ?, ?, ?)",
+        args: [value.id, group.id, value.name, valueIndex],
+      });
+    });
+  });
+  return statements;
+}
+
+export const SEED_STATEMENTS: InStatement[] = seedStatements(FIRST_TOPIC);

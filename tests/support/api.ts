@@ -1,0 +1,61 @@
+// HTTP API 테스트 도우미: 화면이 보내는 것과 같은 요청을 라우트 핸들러에 보낸다.
+import { GET as getCatalogRoute } from "@/app/api/catalog/route";
+import { POST as createRecordRoute } from "@/app/api/records/route";
+import { POST as openRecordRoute } from "@/app/api/records/[id]/open/route";
+
+const BASE = "http://localhost";
+
+function jsonRequest(path: string, body: unknown): Request {
+  return new Request(`${BASE}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+export async function getCatalog() {
+  return getCatalogRoute(new Request(`${BASE}/api/catalog`));
+}
+
+export async function createRecord(body: unknown) {
+  return createRecordRoute(jsonRequest("/api/records", body));
+}
+
+export async function openRecord(id: string, body: unknown) {
+  return openRecordRoute(jsonRequest(`/api/records/${id}/open`, body), {
+    params: Promise.resolve({ id }),
+  });
+}
+
+/** 첫 세부 주제의 조건 태그를 그룹마다 하나씩 고른 값 */
+export const FIRST_TOPIC_ID = "first-vibe-coding-webapp";
+export const FIRST_TOPIC_TAGS = [
+  "major-no",
+  "dev-experience-none",
+  "tool-cost-free",
+  "team-mode-solo",
+];
+
+export function retrospectiveBody(overrides: Record<string, unknown> = {}) {
+  return {
+    topicId: FIRST_TOPIC_ID,
+    writingType: "retrospective",
+    expectation: { duration: 3, cost: 0, difficulty: 2 },
+    reality: { duration: 14, cost: 22000, difficulty: 4 },
+    retryAdvice: "핵심 기능부터 만들겠다.",
+    tagValueIds: FIRST_TOPIC_TAGS,
+    password: "비밀1234",
+    ...overrides,
+  };
+}
+
+export function preRecordBody(overrides: Record<string, unknown> = {}) {
+  return {
+    topicId: FIRST_TOPIC_ID,
+    writingType: "pre-record",
+    expectation: { duration: 3, cost: 0, difficulty: 2 },
+    tagValueIds: FIRST_TOPIC_TAGS,
+    password: "pass1234",
+    ...overrides,
+  };
+}
