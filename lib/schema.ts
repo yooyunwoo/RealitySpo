@@ -53,6 +53,17 @@ export const SCHEMA_STATEMENTS: InStatement[] = [
     tag_value_id TEXT NOT NULL REFERENCES tag_values(id),
     PRIMARY KEY (record_id, tag_value_id)
   )`,
+  // 신고. 접수만 하고 기록을 숨기지 않는다. 운영자가 DB 대시보드에서 확인해 status를 바꾸고,
+  // 필요하면 records.is_hidden을 켜거나 기록을 삭제한다 (docs/operations.md).
+  `CREATE TABLE IF NOT EXISTS flags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+    reason TEXT NOT NULL CHECK (reason IN ('personal-info', 'spam', 'abuse', 'false-record', 'other')),
+    detail TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'kept', 'hidden', 'deleted')),
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS flags_status ON flags (status, created_at)`,
 ];
 
 type Seed = {

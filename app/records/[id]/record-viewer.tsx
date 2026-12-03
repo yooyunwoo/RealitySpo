@@ -12,6 +12,7 @@ import {
   type PublicRecord,
 } from "@/lib/experience";
 import { forgetRecord, rememberRecord } from "@/lib/recent-records";
+import { FlagForm } from "./flag-form";
 
 /**
  * 경험 기록 화면.
@@ -119,6 +120,7 @@ export function RecordViewer({ id, publicRecord }: { id: string; publicRecord: P
   return (
     <div className="space-y-10">
       <PublicRecordView record={publicRecord} />
+      <FlagForm recordId={id} />
       <div className="border-t border-line pt-6">
         {ownerFormOpen ? (
           ownerForm
@@ -501,7 +503,9 @@ function SharingPanel({
       <div>
         <h2 className="font-bold">공개 설정</h2>
         <p className="mt-1 text-sm text-muted">
-          {record.isPublic
+          {record.isHidden
+            ? "운영자가 신고를 확인하고 이 기록을 숨겼습니다. 공개 설정과 상관없이 다른 사람에게 보이지 않고 집계에도 들어가지 않습니다. 삭제는 그대로 할 수 있습니다."
+            : record.isPublic
             ? "지금 공개 중입니다. 누구나 고유 주소와 공개 기록 목록에서 볼 수 있습니다. 작성자는 표시되지 않습니다."
             : canPublish
               ? "지금은 나만 볼 수 있습니다. 공개하면 작성자 표시 없이 작성 유형, 작성 날짜, 조건 태그와 함께 보입니다."

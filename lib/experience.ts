@@ -135,7 +135,24 @@ export type OwnerRecord = {
   retryAdvice: string | null;
   tags: { groupId: string; groupName: string; valueId: string; valueName: string }[];
   isPublic: boolean;
+  /** 운영자가 숨긴 기록인지. 숨긴 기록은 공개를 켜 두어도 공개 기록이 아니다. */
+  isHidden: boolean;
   createdAt: string;
   expectationUpdatedAt: string;
   realityAddedAt: string | null;
 };
+
+/** 신고 사유 */
+export const FLAG_REASONS = [
+  { id: "personal-info", label: "개인정보가 드러나 있어요" },
+  { id: "spam", label: "광고·홍보예요" },
+  { id: "abuse", label: "욕설·비방이 있어요" },
+  { id: "false-record", label: "장난이거나 거짓으로 보이는 기록이에요" },
+  { id: "other", label: "기타" },
+] as const;
+export type FlagReason = (typeof FLAG_REASONS)[number]["id"];
+export const FLAG_DETAIL_MAX_LENGTH = 500;
+
+export function isFlagReason(value: unknown): value is FlagReason {
+  return FLAG_REASONS.some((reason) => reason.id === value);
+}

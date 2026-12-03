@@ -2,6 +2,7 @@
 import { GET as getCatalogRoute } from "@/app/api/catalog/route";
 import { POST as createRecordRoute } from "@/app/api/records/route";
 import { POST as openRecordRoute } from "@/app/api/records/[id]/open/route";
+import { POST as flagRecordRoute } from "@/app/api/records/[id]/flags/route";
 import {
   DELETE as deleteRecordRoute,
   GET as getPublicRecordRoute,
@@ -42,6 +43,12 @@ export async function updateRecord(id: string, body: unknown) {
     body: JSON.stringify(body),
   });
   return updateRecordRoute(request, { params: Promise.resolve({ id }) });
+}
+
+export async function flagRecord(id: string, body: unknown) {
+  return flagRecordRoute(jsonRequest(`/api/records/${id}/flags`, body), {
+    params: Promise.resolve({ id }),
+  });
 }
 
 export async function deleteRecord(id: string, body: unknown) {

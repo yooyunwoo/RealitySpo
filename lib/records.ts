@@ -80,8 +80,8 @@ const RECORD_SELECT = `SELECT r.*, c.name AS category_name, t.name AS topic_name
   JOIN categories c ON c.id = r.category_id
   LEFT JOIN topics t ON t.id = r.topic_id`;
 
-/** 공개 기록의 조건: 작성자가 공개했고, 현실이 있고, 운영자가 숨기지 않았다. */
-const IS_PUBLIC_RECORD = "r.is_public = 1 AND r.reality_added_at IS NOT NULL AND r.is_hidden = 0";
+/** 공개 기록의 조건 (records 테이블 별칭 r): 작성자가 공개했고, 현실이 있고, 운영자가 숨기지 않았다. */
+export const IS_PUBLIC_RECORD = "r.is_public = 1 AND r.reality_added_at IS NOT NULL AND r.is_hidden = 0";
 
 async function loadRow(db: Client, id: string): Promise<Row | undefined> {
   const result = await db.execute({
@@ -163,6 +163,7 @@ async function toOwnerRecord(db: Client, row: Row): Promise<OwnerRecord> {
     retryAdvice: row.retry_advice ? String(row.retry_advice) : null,
     tags,
     isPublic: Number(row.is_public) === 1,
+    isHidden: Number(row.is_hidden) === 1,
     createdAt: String(row.created_at),
     expectationUpdatedAt: String(row.expectation_updated_at),
     realityAddedAt,
@@ -363,6 +364,7 @@ export async function deleteRecord(id: string, password: string | null): Promise
   await db.batch(
     [
       { sql: "DELETE FROM record_tags WHERE record_id = ?", args: [id] },
+      { sql: "DELETE FROM flags WHERE record_id = ?", args: [id] },
       { sql: "DELETE FROM records WHERE id = ?", args: [id] },
     ],
     "write",
