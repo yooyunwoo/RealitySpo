@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { getCatalog } from "@/lib/catalog";
 import { OpenRecordForm } from "./open-record-form";
+import { RecentRecords } from "./recent-records";
 
 async function TopicList() {
   await connection();
@@ -64,6 +65,9 @@ export default function Home() {
           <h2 className="mb-1 font-bold">내 기록 다시 열기</h2>
           <p className="mb-4 text-sm text-muted">작성할 때 받은 고유 주소를 붙여 넣으세요.</p>
           <OpenRecordForm />
+          <div className="mt-6">
+            <RecentRecords />
+          </div>
         </div>
       </section>
     </div>

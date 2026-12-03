@@ -2,29 +2,17 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { ItemInputs, toValues, type ItemDraft } from "@/app/components/item-inputs";
+import { rememberRecord } from "@/lib/recent-records";
 import {
-  COMMON_ITEM_INFO,
-  DIFFICULTY_SCALE,
   PASSWORD_MIN_LENGTH,
   RETRY_ADVICE_MAX_LENGTH,
   WRITING_TYPES,
   WRITING_TYPE_INFO,
   type Category,
-  type CommonItem,
   type Topic,
   type WritingType,
 } from "@/lib/experience";
-
-type ItemDraft = Partial<Record<CommonItem, string>>;
-
-function toValues(draft: ItemDraft, items: CommonItem[]): Record<string, number | null> {
-  const values: Record<string, number | null> = {};
-  for (const item of items) {
-    const text = draft[item]?.trim() ?? "";
-    values[item] = text === "" ? null : Number(text);
-  }
-  return values;
-}
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -35,78 +23,6 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       </div>
       {children}
     </section>
-  );
-}
-
-function ItemInputs({
-  name,
-  items,
-  draft,
-  onChange,
-  tone,
-}: {
-  name: string;
-  items: CommonItem[];
-  draft: ItemDraft;
-  onChange: (draft: ItemDraft) => void;
-  tone: "expect" | "accent";
-}) {
-  const selected = tone === "expect" ? "border-expect bg-expect-soft" : "border-accent bg-accent-soft";
-  return (
-    <div className="space-y-5">
-      {items
-        .filter((item) => item !== "difficulty")
-        .map((item) => {
-          const info = COMMON_ITEM_INFO[item];
-          return (
-            <label key={item} className="block">
-              <span className="text-sm font-medium">{info.label}</span>
-              <div className="mt-1 flex items-center gap-2">
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={info.min}
-                  max={info.max}
-                  step={1}
-                  required
-                  value={draft[item] ?? ""}
-                  onChange={(event) => onChange({ ...draft, [item]: event.target.value })}
-                  className="w-40 rounded-lg border border-line bg-paper px-3 py-2"
-                />
-                <span className="text-sm text-muted">{info.unit}</span>
-              </div>
-            </label>
-          );
-        })}
-      {items.includes("difficulty") && (
-        <fieldset>
-          <legend className="text-sm font-medium">난이도 (주관적 자기평가)</legend>
-          <div className="mt-2 grid gap-2 sm:grid-cols-5">
-            {DIFFICULTY_SCALE.map(({ score, description }) => {
-              const checked = draft.difficulty === String(score);
-              return (
-                <label
-                  key={score}
-                  className={`cursor-pointer rounded-lg border px-3 py-2 text-sm ${checked ? selected : "border-line"}`}
-                >
-                  <input
-                    type="radio"
-                    name={`${name}-difficulty`}
-                    value={score}
-                    checked={checked}
-                    required
-                    onChange={() => onChange({ ...draft, difficulty: String(score) })}
-                    className="sr-only"
-                  />
-                  <span className="block font-bold">{score}점</span>
-                  <span className="block text-xs text-muted">{description}</span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-      )}
-    </div>
   );
 }
 
@@ -154,6 +70,12 @@ export function RecordForm({ categories }: { categories: Category[] }) {
       });
       const payload = await response.json().catch(() => ({}));
       if (response.ok) {
+        rememberRecord({
+          id: payload.id,
+          topicName: topic.name,
+          writingType,
+          createdAt: new Date().toISOString(),
+        });
         setCreatedId(payload.id);
         window.scrollTo({ top: 0 });
       } else {

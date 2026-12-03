@@ -18,6 +18,28 @@ export function formatItemValue(item: CommonItem, value: number): string {
   return `${value.toLocaleString("ko-KR")}${COMMON_ITEM_INFO[item].unit}`;
 }
 
+const CHANGE_WORDS: Record<CommonItem, { more: string; less: string }> = {
+  duration: { more: "예상보다 길었음", less: "예상보다 짧았음" },
+  cost: { more: "예상보다 더 들었음", less: "예상보다 덜 들었음" },
+  difficulty: { more: "예상보다 어려웠음", less: "예상보다 쉬웠음" },
+};
+
+/** 예상 대비 변화: 현실 − 사전 예상. 예) 기간 3 → 14는 "+11일 · 예상보다 길었음" */
+export function describeChange(
+  item: CommonItem,
+  expected: number,
+  actual: number,
+): { direction: "more" | "same" | "less"; text: string } {
+  const diff = actual - expected;
+  if (diff === 0) return { direction: "same", text: "예상과 같음" };
+  const direction = diff > 0 ? "more" : "less";
+  const sign = diff > 0 ? "+" : "−";
+  return {
+    direction,
+    text: `${sign}${formatItemValue(item, Math.abs(diff))} · ${CHANGE_WORDS[item][direction]}`,
+  };
+}
+
 /** ISO 시각 → "2026. 12. 3." (한국 시간 기준 날짜) */
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });

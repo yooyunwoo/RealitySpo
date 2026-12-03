@@ -2,6 +2,7 @@
 import { GET as getCatalogRoute } from "@/app/api/catalog/route";
 import { POST as createRecordRoute } from "@/app/api/records/route";
 import { POST as openRecordRoute } from "@/app/api/records/[id]/open/route";
+import { PATCH as updateRecordRoute } from "@/app/api/records/[id]/route";
 
 const BASE = "http://localhost";
 
@@ -25,6 +26,15 @@ export async function openRecord(id: string, body: unknown) {
   return openRecordRoute(jsonRequest(`/api/records/${id}/open`, body), {
     params: Promise.resolve({ id }),
   });
+}
+
+export async function updateRecord(id: string, body: unknown) {
+  const request = new Request(`${BASE}/api/records/${id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return updateRecordRoute(request, { params: Promise.resolve({ id }) });
 }
 
 /** 첫 세부 주제의 조건 태그를 그룹마다 하나씩 고른 값 */

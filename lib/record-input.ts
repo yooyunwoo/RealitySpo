@@ -29,7 +29,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function parseItemValues(
   raw: unknown,
-  topic: Topic,
+  topic: Pick<Topic, "items">,
   partName: string,
   errors: string[],
 ): ItemValues {
@@ -97,17 +97,11 @@ export function parseNewRecord(body: unknown, topic: Topic | null): ParseResult 
 
   let retryAdvice: string | null = null;
   if (body.retryAdvice !== undefined && body.retryAdvice !== null) {
-    if (typeof body.retryAdvice !== "string") {
-      errors.push("다시 한다면?은 글로 입력해 주세요.");
+    const parsed = parseRetryAdvice(body.retryAdvice, errors);
+    if (parsed && writingType === "pre-record") {
+      errors.push("사전 기록형은 현실을 추가할 때 다시 한다면?을 남깁니다.");
     } else {
-      const trimmed = body.retryAdvice.trim();
-      if (trimmed.length > RETRY_ADVICE_MAX_LENGTH) {
-        errors.push(`다시 한다면?은 ${RETRY_ADVICE_MAX_LENGTH}자 이하로 입력해 주세요.`);
-      } else if (trimmed && writingType === "pre-record") {
-        errors.push("사전 기록형은 현실을 추가할 때 다시 한다면?을 남깁니다.");
-      } else {
-        retryAdvice = trimmed || null;
-      }
+      retryAdvice = parsed ?? null;
     }
   }
 
@@ -133,4 +127,57 @@ export function parseNewRecord(body: unknown, topic: Topic | null): ParseResult 
       password: password as string,
     },
   };
+}
+
+/** 다시 한다면? 글을 검사한다. 빈 글은 null(지움), 잘못되면 errors에 넣고 undefined. */
+function parseRetryAdvice(raw: unknown, errors: string[]): string | null | undefined {
+  if (raw === null) return null;
+  if (typeof raw !== "string") {
+    errors.push("다시 한다면?은 글로 입력해 주세요.");
+    return undefined;
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length > RETRY_ADVICE_MAX_LENGTH) {
+    errors.push(`다시 한다면?은 ${RETRY_ADVICE_MAX_LENGTH}자 이하로 입력해 주세요.`);
+    return undefined;
+  }
+  return trimmed || null;
+}
+
+/** 이미 있는 경험 기록에 대한 변경. 없는 칸은 바꾸지 않는다. */
+export type RecordPatch = {
+  expectation?: ItemValues;
+  reality?: ItemValues;
+  /** null이면 지운다 */
+  retryAdvice?: string | null;
+};
+
+export type PatchParseResult = { ok: true; patch: RecordPatch } | { ok: false; errors: string[] };
+
+const UNCHANGEABLE_FIELDS = ["writingType", "topicId", "tagValueIds"] as const;
+
+/** items는 그 경험 기록의 세부 주제가 쓰는 공통 항목이다. 잠금 규칙은 기록 상태를 아는 쪽에서 따진다. */
+export function parseRecordPatch(body: unknown, topic: Pick<Topic, "items">): PatchParseResult {
+  if (!isPlainObject(body)) return { ok: false, errors: ["요청 형식이 올바르지 않습니다."] };
+
+  if (UNCHANGEABLE_FIELDS.some((field) => body[field] !== undefined)) {
+    return { ok: false, errors: ["작성 유형, 세부 주제, 조건 태그는 작성한 뒤 바꿀 수 없습니다."] };
+  }
+
+  const errors: string[] = [];
+  const patch: RecordPatch = {};
+  if (body.expectation !== undefined) {
+    patch.expectation = parseItemValues(body.expectation, topic, "사전 예상", errors);
+  }
+  if (body.reality !== undefined) {
+    patch.reality = parseItemValues(body.reality, topic, "현실", errors);
+  }
+  if (body.retryAdvice !== undefined) {
+    const advice = parseRetryAdvice(body.retryAdvice, errors);
+    if (advice !== undefined) patch.retryAdvice = advice;
+  }
+
+  if (errors.length > 0) return { ok: false, errors };
+  if (Object.keys(patch).length === 0) return { ok: false, errors: ["바꿀 내용이 없습니다."] };
+  return { ok: true, patch };
 }
