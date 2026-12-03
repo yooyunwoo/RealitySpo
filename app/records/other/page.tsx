@@ -59,7 +59,7 @@ async function OtherRecords({ searchParams }: { searchParams: PageProps<"/record
       ) : (
         <ul className="space-y-6">
           {records.map((record) => (
-            <li key={record.id} className="rounded-2xl border border-line bg-paper p-5">
+            <li key={record.id} className="rounded-2xl border border-line bg-paper p-4 sm:p-5">
               <PublicRecordView record={record} compact />
             </li>
           ))}

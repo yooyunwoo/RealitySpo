@@ -62,7 +62,7 @@ export function RecordViewer({ id, publicRecord }: { id: string; publicRecord: P
 
   if (deleted) {
     return (
-      <div className="mx-auto max-w-sm space-y-3 rounded-2xl border border-line bg-card p-6 text-center">
+      <div className="mx-auto max-w-sm space-y-3 rounded-2xl border border-line bg-card p-4 sm:p-6 text-center">
         <h1 className="text-xl font-bold">경험 기록을 삭제했습니다</h1>
         <p className="text-sm text-muted">이 기록은 더 이상 어디에서도 볼 수 없습니다.</p>
         <Link href="/" className="inline-block rounded-full bg-ink px-5 py-2.5 font-medium text-paper">
@@ -87,7 +87,7 @@ export function RecordViewer({ id, publicRecord }: { id: string; publicRecord: P
   }
 
   const ownerForm = (
-    <form onSubmit={open} className="mx-auto max-w-sm space-y-4 rounded-2xl border border-line bg-card p-6">
+    <form onSubmit={open} className="mx-auto max-w-sm space-y-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
       <div>
         <h1 className="text-xl font-bold">{publicRecord ? "작성자로 열기" : "비공개 경험 기록"}</h1>
         <p className="mt-1 text-sm text-muted">작성할 때 정한 기록 비밀번호를 입력해 주세요.</p>
@@ -199,7 +199,7 @@ function RecordDetail({
       )}
 
       {record.retryAdvice && mode !== "reality" && (
-        <section className="rounded-2xl border border-line bg-card p-6">
+        <section className="rounded-2xl border border-line bg-card p-4 sm:p-6">
           <h2 className="mb-2 font-bold">다시 한다면?</h2>
           <p className="whitespace-pre-wrap">{record.retryAdvice}</p>
         </section>
@@ -327,7 +327,7 @@ function EditorShell({
         event.preventDefault();
         onSubmit();
       }}
-      className="space-y-5 rounded-2xl border border-line bg-card p-6"
+      className="space-y-5 rounded-2xl border border-line bg-card p-4 sm:p-6"
     >
       <div>
         <h2 className="font-bold">{title}</h2>
@@ -529,7 +529,7 @@ function SharingPanel({
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-line bg-card p-6">
+    <section className="space-y-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
       <div>
         <h2 className="font-bold">공개 설정</h2>
         <p className="mt-1 text-sm text-muted">

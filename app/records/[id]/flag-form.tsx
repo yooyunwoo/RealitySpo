@@ -60,7 +60,7 @@ export function FlagForm({ recordId }: { recordId: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-2xl border border-line bg-card p-5">
+    <form onSubmit={submit} className="space-y-4 rounded-2xl border border-line bg-card p-4 sm:p-5">
       <div>
         <h2 className="font-bold">이 기록 신고하기</h2>
         <p className="mt-1 text-sm text-muted">

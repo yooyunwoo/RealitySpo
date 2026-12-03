@@ -28,7 +28,7 @@ export function RecordFilter({
   }
 
   return (
-    <div className="space-y-5 rounded-2xl border border-line bg-card p-6">
+    <div className="space-y-5 rounded-2xl border border-line bg-card p-4 sm:p-6">
       <label className="block">
         <span className="text-sm font-medium">세부 주제</span>
         <select

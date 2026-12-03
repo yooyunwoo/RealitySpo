@@ -34,7 +34,10 @@ function ChangeText({ item, expected, actual }: { item: CommonItem; expected?: n
   return <span className={`font-medium ${CHANGE_STYLE[change.direction]}`}>{change.text}</span>;
 }
 
-/** 공통 항목별 사전 예상 · 현실 · 차이 표 */
+/**
+ * 공통 항목별 사전 예상 · 현실 · 차이.
+ * 넓은 화면에서는 표로, 휴대폰처럼 좁은 화면에서는 항목마다 카드로 세로로 쌓아 보여 준다.
+ */
 export function ComparisonTable({
   items,
   expectation,
@@ -45,30 +48,50 @@ export function ComparisonTable({
   reality: ItemValues | null;
 }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line bg-card">
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-line">
-          <tr>
-            <th className="px-4 py-3 font-medium text-muted">항목</th>
-            <th className="px-4 py-3 font-medium text-expect">사전 예상</th>
-            <th className="px-4 py-3 font-medium text-accent">현실</th>
-            <th className="px-4 py-3 font-medium text-muted">차이</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={item} className="border-b border-line last:border-0">
-              <th className="px-4 py-3 font-medium">{COMMON_ITEM_INFO[item].label}</th>
-              <td className="px-4 py-3">{valueText(expectation, item)}</td>
-              <td className="px-4 py-3">{valueText(reality, item)}</td>
-              <td className="px-4 py-3">
+    <>
+      <ul className="divide-y divide-line rounded-2xl border border-line bg-card sm:hidden">
+        {items.map((item) => (
+          <li key={item} className="space-y-2 p-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-bold">{COMMON_ITEM_INFO[item].label}</span>
+              <span className="text-right text-sm">
                 <ChangeText item={item} expected={expectation[item]} actual={reality?.[item]} />
-              </td>
+              </span>
+            </div>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+              <dt className="font-medium text-expect">사전 예상</dt>
+              <dd>{valueText(expectation, item)}</dd>
+              <dt className="font-medium text-accent">현실</dt>
+              <dd>{valueText(reality, item)}</dd>
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto rounded-2xl border border-line bg-card sm:block">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-line">
+            <tr>
+              <th className="px-4 py-3 font-medium text-muted">항목</th>
+              <th className="px-4 py-3 font-medium text-expect">사전 예상</th>
+              <th className="px-4 py-3 font-medium text-accent">현실</th>
+              <th className="px-4 py-3 font-medium text-muted">차이</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item} className="border-b border-line last:border-0">
+                <th className="px-4 py-3 font-medium">{COMMON_ITEM_INFO[item].label}</th>
+                <td className="px-4 py-3">{valueText(expectation, item)}</td>
+                <td className="px-4 py-3">{valueText(reality, item)}</td>
+                <td className="px-4 py-3">
+                  <ChangeText item={item} expected={expectation[item]} actual={reality?.[item]} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -76,11 +99,11 @@ export function ComparisonTable({
 export function TextComparison({ other }: { other: OtherContent }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <section className="rounded-2xl border border-line bg-card p-5">
+      <section className="rounded-2xl border border-line bg-card p-4 sm:p-5">
         <h3 className="mb-1 text-sm font-bold text-expect">사전 예상</h3>
         <p className="whitespace-pre-wrap text-sm">{other.expectationText}</p>
       </section>
-      <section className="rounded-2xl border border-line bg-card p-5">
+      <section className="rounded-2xl border border-line bg-card p-4 sm:p-5">
         <h3 className="mb-1 text-sm font-bold text-accent">현실</h3>
         {other.realityText ? (
           <p className="whitespace-pre-wrap text-sm">{other.realityText}</p>
@@ -153,7 +176,7 @@ export function PublicRecordView({ record, compact = false }: { record: PublicRe
       </header>
       <RecordComparison record={record} />
       {record.retryAdvice && (
-        <section className="rounded-2xl border border-line bg-card p-5">
+        <section className="rounded-2xl border border-line bg-card p-4 sm:p-5">
           <h3 className="mb-1 text-sm font-bold">다시 한다면?</h3>
           <p className="whitespace-pre-wrap text-sm">{record.retryAdvice}</p>
         </section>

@@ -71,13 +71,13 @@ export default function Home() {
       </section>
 
       <section className="grid gap-6 sm:grid-cols-2">
-        <div className="rounded-2xl border border-line bg-card p-6">
+        <div className="rounded-2xl border border-line bg-card p-4 sm:p-6">
           <h2 className="mb-4 font-bold">지금 기록할 수 있는 세부 주제</h2>
           <Suspense fallback={<p className="text-sm text-muted">불러오는 중…</p>}>
             <TopicList />
           </Suspense>
         </div>
-        <div className="rounded-2xl border border-line bg-card p-6">
+        <div className="rounded-2xl border border-line bg-card p-4 sm:p-6">
           <h2 className="mb-1 font-bold">내 기록 다시 열기</h2>
           <p className="mb-4 text-sm text-muted">작성할 때 받은 고유 주소를 붙여 넣으세요.</p>
           <OpenRecordForm />

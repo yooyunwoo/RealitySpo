@@ -18,7 +18,7 @@ import {
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-4 rounded-2xl border border-line bg-card p-6">
+    <section className="space-y-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
       <div>
         <h2 className="font-bold">{title}</h2>
         {hint && <p className="mt-1 text-sm text-muted">{hint}</p>}
@@ -360,7 +360,7 @@ function Created({ id }: { id: string }) {
   }
 
   return (
-    <div className="space-y-5 rounded-2xl border border-line bg-card p-6">
+    <div className="space-y-5 rounded-2xl border border-line bg-card p-4 sm:p-6">
       <h2 className="text-xl font-bold">경험 기록을 저장했습니다</h2>
       <p className="text-muted">
         아래 <strong className="text-ink">고유 주소</strong>로 이 기록을 다시 열 수 있습니다. 북마크하거나 복사해 두세요.

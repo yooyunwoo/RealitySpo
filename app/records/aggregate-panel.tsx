@@ -151,7 +151,7 @@ function AggregateCard({
 }) {
   const label = WRITING_TYPE_INFO[aggregate.writingType].label;
   return (
-    <section className="space-y-5 rounded-2xl border border-line bg-card p-5">
+    <section className="space-y-5 rounded-2xl border border-line bg-card p-4 sm:p-5">
       <header className="flex items-baseline justify-between gap-2">
         <h3 className="font-bold">{label}</h3>
         <span className="text-sm text-muted">응답 {aggregate.count}건</span>

@@ -43,7 +43,7 @@ export function SuggestionForm() {
 
   if (done) {
     return (
-      <div role="status" className="space-y-4 rounded-2xl border border-line bg-card p-6">
+      <div role="status" className="space-y-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
         <h2 className="font-bold">제안을 접수했습니다</h2>
         <p className="text-sm text-muted">운영자가 검토해 받아들이면 목록에 추가됩니다. 고맙습니다.</p>
         <div className="flex flex-wrap gap-3">
@@ -66,7 +66,7 @@ export function SuggestionForm() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5 rounded-2xl border border-line bg-card p-6">
+    <form onSubmit={submit} className="space-y-5 rounded-2xl border border-line bg-card p-4 sm:p-6">
       <fieldset>
         <legend className="text-sm font-medium">무엇을 제안하나요?</legend>
         <div className="mt-2 flex flex-wrap gap-2">
