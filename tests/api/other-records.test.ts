@@ -116,13 +116,11 @@ describe("기타 기록 작성", () => {
     expect(record.other.realityText).toBe("6주 동안 방 12곳을 보고 나서야 계약했다.");
   });
 
-  it("카테고리마다 정해 둔 숫자 항목만 받는다: 주거·독립은 본 집 수를 받고, 행정·서비스 이용은 비용을 받지 않는다", async () => {
-    const housing = await createOther({ expectation: { count: 3 }, reality: { count: 9 } });
-    expect(await open(housing)).toMatchObject({ expectation: { count: 3 }, reality: { count: 9 } });
-
-    const admin = { categoryId: "admin-services", answers: ["서류 준비", "가족관계증명서"] };
-    expect((await createRecord(otherBody({ ...admin, expectation: { cost: 1000 } }))).status).toBe(400);
-    expect((await createRecord(otherBody({ ...admin, expectation: { count: 1 }, reality: { count: 3 } }))).status).toBe(201);
+  it("모든 카테고리에서 같은 숫자 항목(기간·비용·난이도)만 받는다", async () => {
+    const admin = { categoryId: "admin-services", answers: ["서류 준비", "온라인 발급"] };
+    const id = await createOther({ ...admin, expectation: { duration: 1, cost: 1000 }, reality: { duration: 7, cost: 3000 } });
+    expect(await open(id)).toMatchObject({ expectation: { duration: 1, cost: 1000 }, reality: { duration: 7, cost: 3000 } });
+    expect((await createRecord(otherBody({ expectation: { count: 3 } }))).status).toBe(400);
   });
 
   it("카테고리 기록의 숫자도 범위를 벗어나면 거부되고, 조건 태그는 넣을 수 없다", async () => {
@@ -165,8 +163,8 @@ describe("기타 기록의 이어 쓰기", () => {
       expectationText: "3주면 될 것 같다.",
       realityText: "5주 걸렸다.",
       answers: [
-        { question: "예상보다 돈이 더 든 곳은 어디였나요?", answer: "보증금" },
-        { question: "집을 고를 때 가장 중요했던 것은 무엇이었나요?", answer: "채광" },
+        { question: "예상과 가장 달랐던 점은 무엇이었나요?", answer: "보증금" },
+        { question: "해 보니 가장 도움이 된 것은 무엇이었나요?", answer: "채광" },
       ],
     });
     expect(record.realityAddedAt).not.toBeNull();

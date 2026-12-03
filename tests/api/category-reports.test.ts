@@ -81,7 +81,7 @@ describe("카테고리 리포트", () => {
       changes: [
         {
           item: "duration",
-          label: "구하는 데 걸린 기간",
+          label: "기간",
           unit: "일",
           compared: 3,
           more: 2,
@@ -119,7 +119,7 @@ describe("카테고리 리포트", () => {
 
     await getCategoryReport(OTHER_CATEGORY_ID);
     const prompt = JSON.stringify(buildPrompt(calls[0]));
-    for (const text of ["공개 글 1", "공개 글 2", "공개 글 3", "부동산 앱 알림부터", "예상보다 돈이 더 든 곳은 어디였나요? → 중개수수료와 이사비"]) {
+    for (const text of ["공개 글 1", "공개 글 2", "공개 글 3", "부동산 앱 알림부터", "예상과 가장 달랐던 점은 무엇이었나요? → 중개수수료와 이사비"]) {
       expect(prompt).toContain(text);
     }
     for (const text of ["숨긴 글", "비공개 글", ...ids, hidden]) expect(prompt).not.toContain(text);

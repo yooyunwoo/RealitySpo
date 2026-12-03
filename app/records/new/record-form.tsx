@@ -127,7 +127,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
           onChange={(event) => setTitle(event.target.value)}
           maxLength={OTHER_TITLE_MAX_LENGTH}
           required
-          placeholder="예: 첫 자취방 구하기"
+          placeholder={guide.titleExample}
           className={FIELD}
         />
       </label>
@@ -187,6 +187,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
               value={answers[index] ?? ""}
               max={ANSWER_MAX_LENGTH}
               rows={2}
+              placeholder={guide.answerExamples[index]}
               onChange={(value) => setAnswers(answers.map((answer, i) => (i === index ? value : answer)))}
             />
           ))}
@@ -228,12 +229,14 @@ function TextArea({
   onChange,
   max = OTHER_TEXT_MAX_LENGTH,
   rows = 4,
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   max?: number;
   rows?: number;
+  placeholder?: string;
 }) {
   return (
     <label className="block">
@@ -244,6 +247,7 @@ function TextArea({
         maxLength={max}
         required
         rows={rows}
+        placeholder={placeholder}
         className={FIELD}
       />
     </label>

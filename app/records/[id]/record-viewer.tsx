@@ -319,11 +319,13 @@ function OtherTextInput({
   value,
   onChange,
   max = OTHER_TEXT_MAX_LENGTH,
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   max?: number;
+  placeholder?: string;
 }) {
   return (
     <label className="block">
@@ -334,6 +336,7 @@ function OtherTextInput({
         maxLength={max}
         required
         rows={max === OTHER_TEXT_MAX_LENGTH ? 4 : 2}
+        placeholder={placeholder}
         className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2"
       />
     </label>
@@ -400,7 +403,7 @@ function RealityEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
   const labels = record.other ? guideItemMap(record.category.id) : undefined;
   const adding = !record.reality;
   const [draft, setDraft] = useState<ItemDraft>(() => toDraft(record.reality));
-  const questions = guideFor(record.category.id).questions;
+  const { questions, answerExamples } = guideFor(record.category.id);
   const [answers, setAnswers] = useState<string[]>(() =>
     questions.map((question) => record.other?.answers.find((entry) => entry.question === question)?.answer ?? ""),
   );
@@ -447,6 +450,7 @@ function RealityEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
               label={question}
               value={answers[index]}
               max={ANSWER_MAX_LENGTH}
+              placeholder={answerExamples[index]}
               onChange={(value) => setAnswers(answers.map((answer, i) => (i === index ? value : answer)))}
             />
           ))}
