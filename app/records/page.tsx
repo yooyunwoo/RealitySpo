@@ -3,9 +3,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { PublicRecordView } from "@/app/components/record-parts";
 import { getCatalog } from "@/lib/catalog";
+import { WRITING_TYPES } from "@/lib/experience";
 import { PUBLIC_LIST_LIMIT, listPublicRecords } from "@/lib/records";
 import { aggregateConditions } from "@/lib/statistics";
 import { AggregatePanel } from "./aggregate-panel";
+import { RealityReport, RealityReportLoading } from "./reality-report";
 import { RecordFilter } from "./record-filter";
 
 export const metadata: Metadata = { title: "공개 기록 · 현실스포" };
@@ -38,7 +40,18 @@ async function FilteredRecords({ searchParams }: { searchParams: SearchParams })
   return (
     <div className="space-y-8">
       <RecordFilter categories={categories} topicId={topic.id} tagValueIds={tagValueIds} />
-      <AggregatePanel data={aggregate} items={topic.items} />
+      <AggregatePanel
+        data={aggregate}
+        items={topic.items}
+        reports={Object.fromEntries(
+          WRITING_TYPES.map((type) => [
+            type,
+            <Suspense key={type} fallback={<RealityReportLoading />}>
+              <RealityReport topic={topic} tagValueIds={tagValueIds} aggregate={aggregate.byWritingType[type]} />
+            </Suspense>,
+          ]),
+        )}
+      />
       <h2 className="text-lg font-bold">개별 공개 기록</h2>
       <p className="text-sm text-muted">
         {tagValueIds.length > 0 ? "고른 조건이 모두 같은 " : ""}공개 기록 {records.length}건

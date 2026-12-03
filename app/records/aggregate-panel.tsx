@@ -1,5 +1,6 @@
 // 동일 조건 집계 패널. 서버 컴포넌트이며, 막대·점마다 title로 정확한 값을 보여 준다(마우스를 올리면 표시).
 // 색: 현실 = accent(주황), 줄어듦 = expect(파랑), 같음 = 회색. 주황↔파랑은 색각 이상 검사(validate_palette)를 통과했다.
+import type { ReactNode } from "react";
 import type { Aggregate, ChangeCounts, NumericStats } from "@/lib/aggregate";
 import {
   COMMON_ITEM_INFO,
@@ -8,6 +9,7 @@ import {
   WRITING_TYPE_INFO,
   formatItemValue,
   type CommonItem,
+  type WritingType,
 } from "@/lib/experience";
 import type { ConditionAggregate } from "@/lib/statistics";
 
@@ -140,10 +142,12 @@ function AggregateCard({
   aggregate,
   items,
   minSampleSize,
+  report,
 }: {
   aggregate: Aggregate;
   items: CommonItem[];
   minSampleSize: number;
+  report?: ReactNode;
 }) {
   const label = WRITING_TYPE_INFO[aggregate.writingType].label;
   return (
@@ -160,6 +164,7 @@ function AggregateCard({
         </p>
       ) : (
         <>
+          {report}
           <p className="text-xs text-muted">실제로 겪은 현실 값 기준</p>
           {items.includes("duration") && aggregate.stats.duration && (
             <NumericRow item="duration" stats={aggregate.stats.duration} />
@@ -182,7 +187,16 @@ function AggregateCard({
   );
 }
 
-export function AggregatePanel({ data, items }: { data: ConditionAggregate; items: CommonItem[] }) {
+export function AggregatePanel({
+  data,
+  items,
+  reports,
+}: {
+  data: ConditionAggregate;
+  items: CommonItem[];
+  /** 작성 유형별 현실 리포트 영역 (표본이 충분한 카드에만 보인다) */
+  reports?: Partial<Record<WritingType, ReactNode>>;
+}) {
   return (
     <section className="space-y-4">
       <div>
@@ -198,6 +212,7 @@ export function AggregatePanel({ data, items }: { data: ConditionAggregate; item
             aggregate={data.byWritingType[type]}
             items={items}
             minSampleSize={data.minSampleSize}
+            report={reports?.[type]}
           />
         ))}
       </div>

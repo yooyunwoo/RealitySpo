@@ -9,6 +9,7 @@ import {
 } from "@/app/api/records/[id]/route";
 import { GET as listPublicRecordsRoute } from "@/app/api/public-records/route";
 import { GET as aggregatesRoute } from "@/app/api/aggregates/route";
+import { GET as reportsRoute } from "@/app/api/reports/route";
 
 const BASE = "http://localhost";
 
@@ -68,6 +69,13 @@ export async function getAggregates(query: { topicId?: string; tags?: string[] }
   if (query.topicId) params.set("topicId", query.topicId);
   for (const tag of query.tags ?? []) params.append("tag", tag);
   return aggregatesRoute(new Request(`${BASE}/api/aggregates?${params}`));
+}
+
+export async function getReports(query: { topicId?: string; tags?: string[] } = {}) {
+  const params = new URLSearchParams();
+  if (query.topicId) params.set("topicId", query.topicId);
+  for (const tag of query.tags ?? []) params.append("tag", tag);
+  return reportsRoute(new Request(`${BASE}/api/reports?${params}`));
 }
 
 /** 첫 세부 주제의 조건 태그를 그룹마다 하나씩 고른 값 */
