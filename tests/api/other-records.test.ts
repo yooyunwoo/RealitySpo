@@ -12,6 +12,7 @@ import {
   getCatalog,
   getPublicRecord,
   getReports,
+  listOtherRecords,
   listPublicRecords,
   openRecord,
   otherBody,
@@ -230,5 +231,51 @@ describe("제안", () => {
     const before = await (await getCatalog()).json();
     await createSuggestion({ kind: "category", content: "육아" });
     expect(await (await getCatalog()).json()).toEqual(before);
+  });
+});
+
+describe("기타 기록 목록", () => {
+  async function listedTitles(categoryId?: string): Promise<string[]> {
+    const response = await listOtherRecords(categoryId ? { categoryId } : {});
+    expect(response.status).toBe(200);
+    return (await response.json()).records.map((record: { other: { title: string } }) => record.other.title);
+  }
+
+  async function publishOther(overrides: Record<string, unknown>): Promise<string> {
+    const id = await createOther(overrides);
+    expect((await updateRecord(id, { password: PASSWORD, isPublic: true })).status).toBe(200);
+    return id;
+  }
+
+  it("공개된 기타 기록만 나오고, 세부 주제 기록·비공개·진행 중·숨긴 기록은 나오지 않는다", async () => {
+    await publishOther({ title: "첫 자취방 구하기" });
+    await createOther({ title: "비공개 기록" });
+    await createOther({ title: "진행 중 기록", writingType: "pre-record", realityText: undefined, retryAdvice: undefined });
+    const hidden = await publishOther({ title: "숨긴 기록" });
+    const db = await getDb();
+    await db.execute({ sql: "UPDATE records SET is_hidden = 1 WHERE id = ?", args: [hidden] });
+    const { id: topicRecord } = await (await createRecord(retrospectiveBody())).json();
+    await updateRecord(topicRecord, { password: PASSWORD, isPublic: true });
+
+    expect(await listedTitles()).toEqual(["첫 자취방 구하기"]);
+  });
+
+  it("경험 카테고리로 거를 수 있다", async () => {
+    await publishOther({ title: "첫 자취방 구하기" });
+    await publishOther({ title: "첫 해외 배낭여행", categoryId: "travel-transport" });
+
+    expect((await listedTitles()).sort()).toEqual(["첫 자취방 구하기", "첫 해외 배낭여행"]);
+    expect(await listedTitles("travel-transport")).toEqual(["첫 해외 배낭여행"]);
+    expect(await listedTitles("hobby-culture")).toEqual([]);
+  });
+
+  it("비공개로 되돌리면 바로 목록에서 빠진다", async () => {
+    const id = await publishOther({ title: "첫 자취방 구하기" });
+    await updateRecord(id, { password: PASSWORD, isPublic: false });
+    expect(await listedTitles()).toEqual([]);
+  });
+
+  it("없는 카테고리는 거부된다", async () => {
+    expect((await listOtherRecords({ categoryId: "no-such-category" })).status).toBe(400);
   });
 });

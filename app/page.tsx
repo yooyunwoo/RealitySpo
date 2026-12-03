@@ -27,6 +27,10 @@ async function TopicList() {
     </ul>
     <p className="border-t border-line pt-4 text-sm text-muted">
       목록에 없는 경험은 카테고리의 <strong className="text-ink">기타</strong>로 기록할 수 있습니다.{" "}
+      <Link href="/records/other" className="underline underline-offset-2 hover:text-ink">
+        기타 기록 보기
+      </Link>
+      {" · "}
       <Link href="/suggest" className="underline underline-offset-2 hover:text-ink">
         새 카테고리·주제·조건 태그 제안하기
       </Link>

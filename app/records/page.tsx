@@ -21,7 +21,7 @@ function asList(value: string | string[] | undefined): string[] {
 
 async function FilteredRecords({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  // 공개 기록은 세부 주제별로 본다. `기타` 기록은 집계 대상이 아니라 여기 나오지 않고, 고유 주소로만 볼 수 있다.
+  // 공개 기록은 세부 주제별로 본다. `기타` 기록은 집계 대상이 아니라 여기 나오지 않고 /records/other에서 따로 본다.
   const categories = withTopics(await getCatalog());
   const topics = categories.flatMap((category) => category.topics);
 
@@ -86,6 +86,11 @@ export default function PublicRecordsPage({ searchParams }: PageProps<"/records"
         <h1 className="text-2xl font-bold">다른 사람들의 현실</h1>
         <p className="text-muted">
           나와 같은 조건의 경험을 찾아보세요. 같은 조건이어도 모든 상황이 같지는 않으며, 한 사람의 현실이 정답은 아닙니다.
+        </p>
+        <p className="text-sm">
+          <Link href="/records/other" className="text-muted underline underline-offset-4 hover:text-ink">
+            세부 주제가 없는 경험은 기타 기록에서 볼 수 있습니다 →
+          </Link>
         </p>
       </header>
       <Suspense fallback={<p className="text-muted">공개 기록을 불러오는 중…</p>}>

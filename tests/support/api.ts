@@ -12,6 +12,7 @@ import { GET as listPublicRecordsRoute } from "@/app/api/public-records/route";
 import { GET as aggregatesRoute } from "@/app/api/aggregates/route";
 import { GET as reportsRoute } from "@/app/api/reports/route";
 import { POST as suggestionsRoute } from "@/app/api/suggestions/route";
+import { GET as otherRecordsRoute } from "@/app/api/other-records/route";
 
 const BASE = "http://localhost";
 
@@ -70,6 +71,12 @@ export async function listPublicRecords(query: { topicId?: string; tags?: string
   if (query.topicId) params.set("topicId", query.topicId);
   for (const tag of query.tags ?? []) params.append("tag", tag);
   return listPublicRecordsRoute(new Request(`${BASE}/api/public-records?${params}`));
+}
+
+export async function listOtherRecords(query: { categoryId?: string } = {}) {
+  const params = new URLSearchParams();
+  if (query.categoryId) params.set("categoryId", query.categoryId);
+  return otherRecordsRoute(new Request(`${BASE}/api/other-records?${params}`));
 }
 
 export async function getAggregates(query: { topicId?: string; tags?: string[] } = {}) {

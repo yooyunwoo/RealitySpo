@@ -133,7 +133,8 @@ export function PublicRecordView({ record, compact = false }: { record: PublicRe
   return (
     <article className="space-y-4">
       <header className="space-y-2">
-        {!compact && <p className="text-sm text-muted">{record.category.name}</p>}
+        {/* 목록에서도 `기타` 기록은 세부 주제가 없으니 어느 카테고리인지 함께 보여 준다. */}
+        {(!compact || record.other) && <p className="text-sm text-muted">{record.category.name}</p>}
         {compact ? (
           <h2 className="font-bold">
             <Link href={`/records/${record.id}`} className="hover:underline">
