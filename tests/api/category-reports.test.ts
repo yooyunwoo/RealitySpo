@@ -1,22 +1,41 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPrompt, setCategoryReportGenerator, type CategoryReportInput } from "@/lib/category-report";
+import {
+  buildPrompt,
+  parseGroups,
+  setCategoryReportGenerator,
+  type CategoryReportInput,
+  type GeneratedGroup,
+} from "@/lib/category-report";
 import { clearRecords, setHidden } from "../support/db";
 import { OTHER_CATEGORY_ID, createRecord, getCategoryReport, otherBody, updateRecord } from "../support/api";
 
-/** 받은 입력을 기록하는 가짜 생성기 */
-function fakeGenerator(reply?: () => Promise<{ summary: string; good: string[]; bad: string[] }>) {
+/** 받은 입력을 기록하고, 정해 둔 묶음을 돌려주는 가짜 생성기 */
+function fakeGenerator(reply: (input: CategoryReportInput) => Promise<GeneratedGroup[]> = async () => []) {
   const calls: CategoryReportInput[] = [];
   setCategoryReportGenerator(async (input) => {
     calls.push(input);
-    return reply ? reply() : { summary: `공개 기록 ${input.count}건을 보면`, good: ["좋은 점"], bad: ["아쉬운 점"] };
+    return reply(input);
   });
   return calls;
 }
+
+const group = (name: string, records: number[]): GeneratedGroup => ({
+  name,
+  records,
+  keyPoint: `${name}의 핵심`,
+  good: ["좋은 점"],
+  bad: ["아쉬운 점"],
+});
 
 async function publish(overrides: Record<string, unknown> = {}) {
   const { id } = await (await createRecord(otherBody(overrides))).json();
   expect((await updateRecord(id, { isPublic: true })).status).toBe(200);
   return id as string;
+}
+
+/** 목록은 최근에 현실이 추가된 순이라, 생성기가 받는 번호는 공개한 순서의 반대다. */
+function numberOf(input: CategoryReportInput, title: string): number {
+  return input.records.findIndex((record) => record.title === title) + 1;
 }
 
 beforeEach(async () => {
@@ -31,26 +50,44 @@ describe("카테고리 리포트", () => {
     const calls = fakeGenerator();
     await publish();
     await publish();
-    const payload = await (await getCategoryReport(OTHER_CATEGORY_ID)).json();
-    expect(payload).toMatchObject({ status: "insufficient", minSampleSize: 3, facts: { count: 2 } });
+    expect(await (await getCategoryReport(OTHER_CATEGORY_ID)).json()).toEqual({
+      status: "insufficient",
+      count: 2,
+      minSampleSize: 3,
+    });
     expect(calls).toHaveLength(0);
   });
 
-  it("예상 대비 변화 비율은 서버가 세고, 요약·좋은 점·아쉬운 점은 생성기가 쓴다", async () => {
-    const calls = fakeGenerator();
-    await publish({ expectation: { duration: 14 }, reality: { duration: 42 } });
-    await publish({ expectation: { duration: 14 }, reality: { duration: 30 } });
-    await publish({ expectation: { duration: 14 }, reality: { duration: 7 } });
-    await publish();
+  it("생성기가 표현이 달라도 같은 경험끼리 묶고, 묶음의 퍼센트는 서버가 센다", async () => {
+    await publish({ title: "첫 자취", expectation: { duration: 14 }, reality: { duration: 42 } });
+    await publish({ title: "자취 시작", expectation: { duration: 14 }, reality: { duration: 7 } });
+    await publish({ title: "첫 독립", expectation: { duration: 10 }, reality: { duration: 20 } });
+    await publish({ title: "원룸 이사" });
+    fakeGenerator(async (input) => [
+      group("자취 시작", [numberOf(input, "첫 자취"), numberOf(input, "자취 시작"), numberOf(input, "첫 독립")]),
+    ]);
 
     const payload = await (await getCategoryReport(OTHER_CATEGORY_ID)).json();
-    expect(payload.status).toBe("ready");
-    expect(payload.report).toEqual({ summary: "공개 기록 4건을 보면", good: ["좋은 점"], bad: ["아쉬운 점"] });
-    expect(payload.facts.count).toBe(4);
-    expect(payload.facts.changes).toEqual([
-      { item: "duration", label: "기간", compared: 3, more: 2, same: 0, less: 1 },
-    ]);
-    expect(buildPrompt(calls[0]).user).toContain("비교 가능한 3건 중 예상보다 오래 걸림 67%");
+    expect(payload).toMatchObject({ status: "ready", count: 4, others: ["원룸 이사"] });
+    expect(payload.groups).toHaveLength(1);
+    expect(payload.groups[0]).toMatchObject({
+      name: "자취 시작",
+      count: 3,
+      keyPoint: "자취 시작의 핵심",
+      good: ["좋은 점"],
+      bad: ["아쉬운 점"],
+      changes: [{ item: "duration", label: "기간", compared: 3, more: 2, same: 0, less: 1 }],
+    });
+    expect([...payload.groups[0].titles].sort()).toEqual(["자취 시작", "첫 독립", "첫 자취"].sort());
+  });
+
+  it("없는 번호, 겹치는 기록, 2건이 안 되는 묶음은 버리고 그 밖의 경험으로 보낸다", async () => {
+    for (const title of ["가", "나", "다", "라"]) await publish({ title });
+    fakeGenerator(async () => [group("하나", [1, 2, 99]), group("겹침", [2, 3]), group("남은", [4, 1])]);
+
+    const payload = await (await getCategoryReport(OTHER_CATEGORY_ID)).json();
+    expect(payload.groups.map((g: { name: string; count: number }) => [g.name, g.count])).toEqual([["하나", 2]]);
+    expect(payload.others).toHaveLength(2);
   });
 
   it("생성기에는 공개 기록의 글만 넘기고, 비공개·숨긴 기록과 고유 주소는 넘기지 않는다", async () => {
@@ -70,20 +107,37 @@ describe("카테고리 리포트", () => {
     for (const text of ["숨긴 글", "비공개 글", ...ids, hidden]) expect(prompt).not.toContain(text);
   });
 
-  it("생성기가 실패하면 숫자 집계만 돌려주고, 다음 조회에서 다시 시도한다", async () => {
+  it("생성기가 실패하면 실패만 알리고, 다음 조회에서 다시 시도한다", async () => {
     let fail = true;
     fakeGenerator(async () => {
       if (fail) throw new Error("API 오류");
-      return { summary: "다시 성공", good: [], bad: [] };
+      return [group("다시", [1, 2])];
     });
     for (let i = 0; i < 3; i += 1) await publish();
-    expect(await (await getCategoryReport(OTHER_CATEGORY_ID)).json()).toMatchObject({ status: "failed", facts: { count: 3 } });
+    expect(await (await getCategoryReport(OTHER_CATEGORY_ID)).json()).toEqual({ status: "failed", count: 3 });
     fail = false;
-    expect((await (await getCategoryReport(OTHER_CATEGORY_ID)).json()).report.summary).toBe("다시 성공");
+    expect((await (await getCategoryReport(OTHER_CATEGORY_ID)).json()).groups[0].name).toBe("다시");
   });
 
   it("카테고리가 없거나 모르는 카테고리면 거부된다", async () => {
     expect((await getCategoryReport()).status).toBe(400);
     expect((await getCategoryReport("no-such-category")).status).toBe(400);
+  });
+});
+
+describe("생성기 응답 읽기", () => {
+  it("모양이 맞는 묶음만 받고, 좋았던 점·아쉬웠던 점은 2개까지 자른다", () => {
+    const groups = parseGroups(
+      JSON.stringify({
+        groups: [
+          { name: "자취 시작", records: [1, 2, "3"], keyPoint: "핵심", good: ["a", "b", "c"], bad: [" ", "d"] },
+          { name: "", records: [1], keyPoint: "이름 없음" },
+          { name: "핵심 없음", records: [1, 2] },
+        ],
+      }),
+    );
+    expect(groups).toEqual([{ name: "자취 시작", records: [1, 2], keyPoint: "핵심", good: ["a", "b"], bad: ["d"] }]);
+    expect(() => parseGroups("{}")).toThrow();
+    expect(() => parseGroups("not json")).toThrow();
   });
 });

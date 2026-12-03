@@ -116,7 +116,7 @@ docs/operations.md          운영 메모 (Turso 대시보드 SQL)
 | `GET /api/aggregates?topicId=&tag=` | 동일 조건 집계 |
 | `GET /api/reports?topicId=&tag=` | 현실 리포트 |
 | `GET /api/other-records?categoryId=` | 카테고리별 공개 기록 목록 |
-| `GET /api/category-reports?categoryId=` | 카테고리 리포트 (비율 + AI 요약) |
+| `GET /api/category-reports?categoryId=` | 카테고리 리포트: AI가 비슷한 경험끼리 묶고 핵심 한 줄·좋았던 점·아쉬웠던 점, 비율은 서버가 계산 |
 | `POST /api/suggestions` | 카테고리·세부 주제·조건 태그 제안 |
 
 작성자 확인은 **소유 키**로 합니다. 작성할 때 서버가 추측할 수 없는 무작위 값을 한 번만 돌려주고, 작성한 브라우저가 이를 localStorage에 보관합니다. 소유 키는 URL이나 헤더가 아니라 요청 본문으로만 보내며, 서버에는 SHA-256 해시로만 저장합니다. 브라우저 데이터를 지우면 그 기록은 더 이상 고칠 수 없습니다.
