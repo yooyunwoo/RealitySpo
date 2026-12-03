@@ -91,11 +91,16 @@ describe("기타 기록 작성", () => {
     expect((await open(id)).other).toBeNull();
   });
 
-  it("경험 이름, 사전 예상 글, (회고 작성형의) 현실 글이 없으면 거부된다", async () => {
-    for (const missing of ["title", "expectationText", "realityText"]) {
+  it("경험 이름, 사전 예상 글, (회고 작성형의) 카테고리 질문 답이 없으면 거부된다", async () => {
+    for (const missing of ["title", "expectationText"]) {
       const response = await createRecord(otherBody({ [missing]: "   " }));
       expect(response.status).toBe(400);
     }
+    for (const answers of [undefined, [], ["하나만"], ["  ", "역까지의 거리"], ["가".repeat(501), "나"]]) {
+      expect((await createRecord(otherBody({ answers }))).status).toBe(400);
+    }
+    // 그 밖의 현실 글은 선택이다
+    expect((await createRecord(otherBody({ realityText: undefined }))).status).toBe(201);
     expect((await createRecord(otherBody({ title: "가".repeat(61) }))).status).toBe(400);
     expect((await createRecord(otherBody({ expectationText: "가".repeat(2001) }))).status).toBe(400);
   });
@@ -109,6 +114,15 @@ describe("기타 기록 작성", () => {
     expect(record.expectation).toEqual({ duration: 14, difficulty: 2 });
     expect(record.reality).toEqual({ duration: 42, difficulty: 4 });
     expect(record.other.realityText).toBe("6주 동안 방 12곳을 보고 나서야 계약했다.");
+  });
+
+  it("카테고리마다 정해 둔 숫자 항목만 받는다: 주거·독립은 본 집 수를 받고, 행정·서비스 이용은 비용을 받지 않는다", async () => {
+    const housing = await createOther({ expectation: { count: 3 }, reality: { count: 9 } });
+    expect(await open(housing)).toMatchObject({ expectation: { count: 3 }, reality: { count: 9 } });
+
+    const admin = { categoryId: "admin-services", answers: ["서류 준비", "가족관계증명서"] };
+    expect((await createRecord(otherBody({ ...admin, expectation: { cost: 1000 } }))).status).toBe(400);
+    expect((await createRecord(otherBody({ ...admin, expectation: { count: 1 }, reality: { count: 3 } }))).status).toBe(201);
   });
 
   it("카테고리 기록의 숫자도 범위를 벗어나면 거부되고, 조건 태그는 넣을 수 없다", async () => {
@@ -126,7 +140,7 @@ describe("기타 기록 작성", () => {
 
 describe("기타 기록의 이어 쓰기", () => {
   it("사전 기록형 기타는 사전 예상 글을 고치다가 현실 글을 추가하면 사전 예상이 잠긴다", async () => {
-    const id = await createOther({ writingType: "pre-record", realityText: undefined, retryAdvice: undefined });
+    const id = await createOther({ writingType: "pre-record", realityText: undefined, answers: undefined, retryAdvice: undefined });
     expect((await open(id)).reality).toBeNull();
 
     const edited = await updateRecord(id, { expectationText: "3주면 될 것 같다." });
@@ -136,13 +150,25 @@ describe("기타 기록의 이어 쓰기", () => {
     // 진행 중에는 공개할 수 없다
     expect((await updateRecord(id, { isPublic: true })).status).toBe(409);
 
+    // 현실을 추가하려면 카테고리 질문에 답해야 한다
+    expect((await updateRecord(id, { realityText: "5주 걸렸다." })).status).toBe(400);
+
     const added = await updateRecord(id, {
       realityText: "5주 걸렸다.",
+      answers: ["보증금", "채광"],
       retryAdvice: "보증금부터 정하겠다.",
     });
     expect(added.status).toBe(200);
     const record = (await added.json()).record;
-    expect(record.other).toEqual({ title: "첫 자취방 구하기", expectationText: "3주면 될 것 같다.", realityText: "5주 걸렸다." });
+    expect(record.other).toEqual({
+      title: "첫 자취방 구하기",
+      expectationText: "3주면 될 것 같다.",
+      realityText: "5주 걸렸다.",
+      answers: [
+        { question: "예상보다 돈이 더 든 곳은 어디였나요?", answer: "보증금" },
+        { question: "집을 고를 때 가장 중요했던 것은 무엇이었나요?", answer: "채광" },
+      ],
+    });
     expect(record.realityAddedAt).not.toBeNull();
 
     expect((await updateRecord(id, { expectationText: "다시 고침" })).status).toBe(409);
@@ -262,7 +288,7 @@ describe("기타 기록 목록", () => {
   it("공개된 기타 기록만 나오고, 세부 주제 기록·비공개·진행 중·숨긴 기록은 나오지 않는다", async () => {
     await publishOther({ title: "첫 자취방 구하기" });
     await createOther({ title: "비공개 기록" });
-    await createOther({ title: "진행 중 기록", writingType: "pre-record", realityText: undefined, retryAdvice: undefined });
+    await createOther({ title: "진행 중 기록", writingType: "pre-record", realityText: undefined, answers: undefined, retryAdvice: undefined });
     const hidden = await publishOther({ title: "숨긴 기록" });
     const db = await getDb();
     await db.execute({ sql: "UPDATE records SET is_hidden = 1 WHERE id = ?", args: [hidden] });

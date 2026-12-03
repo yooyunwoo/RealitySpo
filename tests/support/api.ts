@@ -162,6 +162,7 @@ export function otherBody(overrides: Record<string, unknown> = {}) {
     title: "첫 자취방 구하기",
     expectationText: "2주면 마음에 드는 방을 찾을 줄 알았다.",
     realityText: "6주 동안 방 12곳을 보고 나서야 계약했다.",
+    answers: ["중개수수료와 이사비", "역까지의 거리"],
     retryAdvice: "부동산 앱 알림부터 켜 두겠다.",
     ...overrides,
   };

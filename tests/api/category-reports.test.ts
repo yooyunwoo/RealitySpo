@@ -25,6 +25,7 @@ const group = (name: string, records: number[]): GeneratedGroup => ({
   keyPoint: `${name}의 핵심`,
   good: ["좋은 점"],
   bad: ["아쉬운 점"],
+  tips: ["추천"],
 });
 
 async function publish(overrides: Record<string, unknown> = {}) {
@@ -76,8 +77,23 @@ describe("카테고리 리포트", () => {
       keyPoint: "자취 시작의 핵심",
       good: ["좋은 점"],
       bad: ["아쉬운 점"],
-      changes: [{ item: "duration", label: "기간", compared: 3, more: 2, same: 0, less: 1 }],
+      tips: ["추천"],
+      changes: [
+        {
+          item: "duration",
+          label: "구하는 데 걸린 기간",
+          unit: "일",
+          compared: 3,
+          more: 2,
+          same: 0,
+          less: 1,
+          expectedMedian: 14,
+          actualMedian: 20,
+        },
+      ],
     });
+    // 카테고리 참고 사이트를 함께 돌려준다
+    expect(payload.links.map((link: { name: string }) => link.name)).toContain("인터넷등기소");
     expect([...payload.groups[0].titles].sort()).toEqual(["자취 시작", "첫 독립", "첫 자취"].sort());
   });
 
@@ -103,7 +119,9 @@ describe("카테고리 리포트", () => {
 
     await getCategoryReport(OTHER_CATEGORY_ID);
     const prompt = JSON.stringify(buildPrompt(calls[0]));
-    for (const text of ["공개 글 1", "공개 글 2", "공개 글 3", "부동산 앱 알림부터"]) expect(prompt).toContain(text);
+    for (const text of ["공개 글 1", "공개 글 2", "공개 글 3", "부동산 앱 알림부터", "예상보다 돈이 더 든 곳은 어디였나요? → 중개수수료와 이사비"]) {
+      expect(prompt).toContain(text);
+    }
     for (const text of ["숨긴 글", "비공개 글", ...ids, hidden]) expect(prompt).not.toContain(text);
   });
 
@@ -130,13 +148,15 @@ describe("생성기 응답 읽기", () => {
     const groups = parseGroups(
       JSON.stringify({
         groups: [
-          { name: "자취 시작", records: [1, 2, "3"], keyPoint: "핵심", good: ["a", "b", "c"], bad: [" ", "d"] },
+          { name: "자취 시작", records: [1, 2, "3"], keyPoint: "핵심", good: ["a", "b", "c"], bad: [" ", "d"], tips: ["1", "2", "3", "4"] },
           { name: "", records: [1], keyPoint: "이름 없음" },
           { name: "핵심 없음", records: [1, 2] },
         ],
       }),
     );
-    expect(groups).toEqual([{ name: "자취 시작", records: [1, 2], keyPoint: "핵심", good: ["a", "b"], bad: ["d"] }]);
+    expect(groups).toEqual([
+      { name: "자취 시작", records: [1, 2], keyPoint: "핵심", good: ["a", "b"], bad: ["d"], tips: ["1", "2", "3"] },
+    ]);
     expect(() => parseGroups("{}")).toThrow();
     expect(() => parseGroups("not json")).toThrow();
   });

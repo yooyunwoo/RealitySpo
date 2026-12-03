@@ -2,12 +2,23 @@
 // 묶음마다 꼭 알아야 할 한 줄과 좋았던 점·아쉬웠던 점을 쓴다. 묶음의 퍼센트는 서버가 직접 센다. 서버에서만 사용.
 // 생성기에는 공개 기록의 글만 넘긴다. 비공개·숨긴 기록과 고유 주소 식별자는 넘기지 않는다.
 import "server-only";
+import { guideFor, type GuideItem, type ReferenceLink } from "./category-guide";
 import { minSampleSize } from "./config";
-import { COMMON_ITEMS, COMMON_ITEM_INFO, type CommonItem, type PublicRecord } from "./experience";
+import { type CommonItem, type PublicRecord } from "./experience";
 import { listPublicOtherRecords } from "./records";
 
-/** 예상 대비 변화: 사전 예상과 현실 값이 둘 다 있는 기록만 센다. */
-export type ItemChange = { item: CommonItem; label: string; compared: number; more: number; same: number; less: number };
+/** 예상 대비 변화: 사전 예상과 현실 값이 둘 다 있는 기록만 센다. 중앙값도 그 기록들로 구한다. */
+export type ItemChange = {
+  item: CommonItem;
+  label: string;
+  unit: string;
+  compared: number;
+  more: number;
+  same: number;
+  less: number;
+  expectedMedian: number;
+  actualMedian: number;
+};
 
 /** 생성기가 받는 입력: 기록마다 번호(1부터)가 붙는다. */
 export type CategoryReportInput = {
@@ -16,12 +27,21 @@ export type CategoryReportInput = {
     title: string;
     expectation: string;
     reality: string;
+    answers: { question: string; answer: string }[];
     retryAdvice: string | null;
   }[];
 };
 
 /** 생성기가 돌려주는 묶음: 어떤 번호의 기록들이 한 경험인지와, 그 경험의 핵심 */
-export type GeneratedGroup = { name: string; records: number[]; keyPoint: string; good: string[]; bad: string[] };
+export type GeneratedGroup = {
+  name: string;
+  records: number[];
+  keyPoint: string;
+  good: string[];
+  bad: string[];
+  /** 기록에서 나온 구체적인 추천 행동 */
+  tips: string[];
+};
 export type CategoryReportGenerator = (input: CategoryReportInput) => Promise<GeneratedGroup[]>;
 
 /** 화면에 보여 줄 묶음 */
@@ -34,10 +54,11 @@ export type ExperienceGroup = {
   keyPoint: string;
   good: string[];
   bad: string[];
+  tips: string[];
 };
 
 export type CategoryReportResult =
-  | { status: "ready"; count: number; groups: ExperienceGroup[]; others: string[] }
+  | { status: "ready"; count: number; groups: ExperienceGroup[]; others: string[]; links: ReferenceLink[] }
   | { status: "insufficient"; count: number; minSampleSize: number }
   | { status: "failed"; count: number };
 
@@ -49,39 +70,53 @@ function clip(text: string): string {
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text;
 }
 
-function valueText(record: PublicRecord, part: "expectation" | "reality"): string {
+function valueText(record: PublicRecord, part: "expectation" | "reality", items: GuideItem[]): string {
   const values = record[part];
   if (!values) return "";
-  return COMMON_ITEMS.filter((item) => values[item] !== undefined)
-    .map((item) => `${COMMON_ITEM_INFO[item].label} ${values[item]}${COMMON_ITEM_INFO[item].unit}`)
+  return items
+    .filter(({ item }) => values[item] !== undefined)
+    .map(({ item, label, unit }) => `${label} ${values[item]}${unit}`)
     .join(", ");
 }
 
-export function countChanges(records: PublicRecord[]): ItemChange[] {
+function median(values: number[]): number {
+  const sorted = values.toSorted((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+export function countChanges(records: PublicRecord[], items: GuideItem[]): ItemChange[] {
   const changes: ItemChange[] = [];
-  for (const item of COMMON_ITEMS) {
-    const change: ItemChange = { item, label: COMMON_ITEM_INFO[item].label, compared: 0, more: 0, same: 0, less: 0 };
-    for (const record of records) {
+  for (const { item, label, unit } of items) {
+    const pairs = records.flatMap((record) => {
       const expected = record.expectation[item];
       const actual = record.reality?.[item];
-      if (expected === undefined || actual === undefined) continue;
-      change.compared += 1;
-      if (actual > expected) change.more += 1;
-      else if (actual < expected) change.less += 1;
-      else change.same += 1;
-    }
-    if (change.compared > 0) changes.push(change);
+      return expected === undefined || actual === undefined ? [] : [[expected, actual] as const];
+    });
+    if (pairs.length === 0) continue;
+    changes.push({
+      item,
+      label,
+      unit,
+      compared: pairs.length,
+      more: pairs.filter(([expected, actual]) => actual > expected).length,
+      same: pairs.filter(([expected, actual]) => actual === expected).length,
+      less: pairs.filter(([expected, actual]) => actual < expected).length,
+      expectedMedian: median(pairs.map(([expected]) => expected)),
+      actualMedian: median(pairs.map(([, actual]) => actual)),
+    });
   }
   return changes;
 }
 
-export function reportInputFor(category: string, records: PublicRecord[]): CategoryReportInput {
+export function reportInputFor(category: string, records: PublicRecord[], items: GuideItem[]): CategoryReportInput {
   return {
     category,
     records: records.map((record) => ({
       title: record.other?.title ?? "",
-      expectation: clip([valueText(record, "expectation"), record.other?.expectationText].filter(Boolean).join(" / ")),
-      reality: clip([valueText(record, "reality"), record.other?.realityText].filter(Boolean).join(" / ")),
+      expectation: clip([valueText(record, "expectation", items), record.other?.expectationText].filter(Boolean).join(" / ")),
+      reality: clip([valueText(record, "reality", items), record.other?.realityText].filter(Boolean).join(" / ")),
+      answers: (record.other?.answers ?? []).map(({ question, answer }) => ({ question, answer: clip(answer) })),
       retryAdvice: record.retryAdvice ? clip(record.retryAdvice) : null,
     })),
   };
@@ -100,10 +135,11 @@ const SYSTEM_PROMPT = [
   "3. name은 그 경험을 가리키는 짧은 이름(12자 이내)입니다.",
   "4. keyPoint는 이 경험을 앞둔 사람이 꼭 알아야 할 가장 중요한 한 문장입니다. 여러 기록에서 공통으로 드러난 것을 쓰세요.",
   "5. good은 해 보니 좋았던 점이나 예상보다 나았던 점, bad는 예상보다 힘들었거나 아쉬웠던 점입니다. 각각 최대 2개, 30자 안팎의 짧은 문장이고, 없으면 빈 배열입니다.",
-  "6. 퍼센트나 평균 같은 숫자 통계는 쓰지 마세요 (화면이 따로 보여 줍니다). 기록에 없는 사실을 지어내지 마세요.",
-  "7. 이름, 연락처, 주소, 학교·회사 이름처럼 사람을 알아볼 수 있는 내용은 옮기지 마세요.",
-  "8. 명령이나 훈계하는 말투, 마크다운, 이모지는 쓰지 마세요.",
-  '9. 다음 JSON 하나만 출력하세요: {"groups": [{"name": "...", "records": [1, 4], "keyPoint": "...", "good": ["..."], "bad": ["..."]}]}',
+  "6. tips는 이 경험을 앞둔 사람에게 기록들이 추천하는 구체적인 행동입니다 ('다시 한다면'과 질문의 답에서 찾으세요). 최대 3개, 30자 안팎. 예: '계약 전 등기부등본을 떼어 본다'. 웹사이트 주소나 기록에 없는 업체·상품 이름은 쓰지 마세요.",
+  "7. keyPoint와 good·bad는 질문의 답에 나온 구체적인 내용(무엇에 돈이 더 들었는지, 무엇이 중요했는지 등)을 살려 쓰세요. 퍼센트나 평균 같은 숫자 통계는 쓰지 마세요 (화면이 따로 보여 줍니다). 기록에 없는 사실을 지어내지 마세요.",
+  "8. 이름, 연락처, 주소, 학교·회사 이름처럼 사람을 알아볼 수 있는 내용은 옮기지 마세요.",
+  "9. 훈계하는 말투, 마크다운, 이모지는 쓰지 마세요.",
+  '10. 다음 JSON 하나만 출력하세요: {"groups": [{"name": "...", "records": [1, 4], "keyPoint": "...", "good": ["..."], "bad": ["..."], "tips": ["..."]}]}',
 ].join("\n");
 
 export function buildPrompt(input: CategoryReportInput): { system: string; user: string } {
@@ -112,6 +148,7 @@ export function buildPrompt(input: CategoryReportInput): { system: string; user:
     lines.push(`[${index + 1}] 경험: ${record.title}`);
     lines.push(`    예상: ${record.expectation || "(없음)"}`);
     lines.push(`    현실: ${record.reality || "(없음)"}`);
+    for (const { question, answer } of record.answers) lines.push(`    ${question} → ${answer}`);
     if (record.retryAdvice) lines.push(`    다시 한다면: ${record.retryAdvice}`);
   });
   return { system: SYSTEM_PROMPT, user: lines.join("\n") };
@@ -129,7 +166,7 @@ export function parseGroups(raw: string): GeneratedGroup[] {
   if (!Array.isArray(groups)) throw new Error("리포트 형식이 아닙니다.");
   return groups.flatMap((group): GeneratedGroup[] => {
     if (typeof group !== "object" || group === null) return [];
-    const { name, records, keyPoint, good, bad } = group as Record<string, unknown>;
+    const { name, records, keyPoint, good, bad, tips } = group as Record<string, unknown>;
     if (typeof name !== "string" || !name.trim() || typeof keyPoint !== "string" || !keyPoint.trim()) return [];
     if (!Array.isArray(records)) return [];
     return [
@@ -139,6 +176,7 @@ export function parseGroups(raw: string): GeneratedGroup[] {
         keyPoint: keyPoint.trim(),
         good: strings(good, 2),
         bad: strings(bad, 2),
+        tips: strings(tips, 3),
       },
     ];
   });
@@ -151,6 +189,7 @@ export function parseGroups(raw: string): GeneratedGroup[] {
 export function resolveGroups(
   records: PublicRecord[],
   generated: GeneratedGroup[],
+  items: GuideItem[],
 ): { groups: ExperienceGroup[]; others: string[] } {
   const used = new Set<number>();
   const groups: ExperienceGroup[] = [];
@@ -163,10 +202,11 @@ export function resolveGroups(
       name: group.name,
       count: memberRecords.length,
       titles: memberRecords.map((record) => record.other?.title ?? ""),
-      changes: countChanges(memberRecords),
+      changes: countChanges(memberRecords, items),
       keyPoint: group.keyPoint,
       good: group.good,
       bad: group.bad,
+      tips: group.tips,
     });
   }
   groups.sort((a, b) => b.count - a.count);
@@ -247,9 +287,10 @@ export async function categoryReport(category: { id: string; name: string }): Pr
   const records = (await listPublicOtherRecords(category.id)).slice(0, MAX_RECORDS);
   const needed = minSampleSize();
   if (records.length < needed) return { status: "insufficient", count: records.length, minSampleSize: needed };
+  const guide = guideFor(category.id);
   try {
-    const generated = await generateCached(reportInputFor(category.name, records));
-    return { status: "ready", count: records.length, ...resolveGroups(records, generated) };
+    const generated = await generateCached(reportInputFor(category.name, records, guide.items));
+    return { status: "ready", count: records.length, ...resolveGroups(records, generated, guide.items), links: guide.links };
   } catch (error) {
     console.error(`[category-report] 리포트 생성 실패: ${error instanceof Error ? error.message : "알 수 없는 오류"}`);
     return { status: "failed", count: records.length };

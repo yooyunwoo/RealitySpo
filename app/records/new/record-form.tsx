@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ItemInputs, toValues, type ItemDraft } from "@/app/components/item-inputs";
+import { guideFor, guideItemMap } from "@/lib/category-guide";
 import { rememberRecord } from "@/lib/recent-records";
 import {
-  COMMON_ITEMS,
+  ANSWER_MAX_LENGTH,
   OTHER_TEXT_MAX_LENGTH,
   OTHER_TITLE_MAX_LENGTH,
   RETRY_ADVICE_MAX_LENGTH,
@@ -16,7 +17,6 @@ import {
 } from "@/lib/experience";
 
 const FIELD = "mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2";
-const ITEMS = [...COMMON_ITEMS];
 
 function Part({ title, tone, children }: { title: string; tone: string; children: React.ReactNode }) {
   return (
@@ -35,7 +35,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
   const [expectation, setExpectation] = useState<ItemDraft>({});
   const [reality, setReality] = useState<ItemDraft>({});
   const [expectationText, setExpectationText] = useState("");
-  const [realityText, setRealityText] = useState("");
+  const [answers, setAnswers] = useState<string[]>(["", ""]);
   const [retryAdvice, setRetryAdvice] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -45,6 +45,9 @@ export function RecordForm({ categories }: { categories: Category[] }) {
   if (categories.length === 0) return <p className="text-muted">아직 카테고리가 없습니다.</p>;
 
   const retrospective = writingType === "retrospective";
+  const guide = guideFor(categoryId);
+  const items = guide.items.map((entry) => entry.item);
+  const labels = guideItemMap(categoryId);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -58,10 +61,10 @@ export function RecordForm({ categories }: { categories: Category[] }) {
           categoryId,
           writingType,
           title,
-          expectation: toValues(expectation, ITEMS),
+          expectation: toValues(expectation, items),
           expectationText,
-          reality: retrospective ? toValues(reality, ITEMS) : undefined,
-          realityText: retrospective ? realityText : undefined,
+          reality: retrospective ? toValues(reality, items) : undefined,
+          answers: retrospective ? answers : undefined,
           retryAdvice: retrospective ? retryAdvice : undefined,
         }),
       });
@@ -102,7 +105,12 @@ export function RecordForm({ categories }: { categories: Category[] }) {
                   type="radio"
                   name="category"
                   checked={checked}
-                  onChange={() => setCategoryId(category.id)}
+                  onChange={() => {
+                    // 카테고리마다 숫자 항목과 질문이 다르므로 입력한 숫자는 비운다.
+                    setCategoryId(category.id);
+                    setExpectation({});
+                    setReality({});
+                  }}
                   className="sr-only"
                 />
                 {category.name}
@@ -150,13 +158,38 @@ export function RecordForm({ categories }: { categories: Category[] }) {
       </fieldset>
 
       <Part title="예상" tone="text-expect">
-        <ItemInputs name="expectation" items={ITEMS} draft={expectation} onChange={setExpectation} tone="expect" optionalNumbers />
+        <ItemInputs
+          name="expectation"
+          items={items}
+          labels={labels}
+          draft={expectation}
+          onChange={setExpectation}
+          tone="expect"
+          optionalNumbers
+        />
         <TextArea label="어떨 거라 예상했나요?" value={expectationText} onChange={setExpectationText} />
       </Part>
       {retrospective && (
         <Part title="현실" tone="text-accent">
-          <ItemInputs name="reality" items={ITEMS} draft={reality} onChange={setReality} tone="accent" optionalNumbers />
-          <TextArea label="실제로는 어땠나요?" value={realityText} onChange={setRealityText} />
+          <ItemInputs
+            name="reality"
+            items={items}
+            labels={labels}
+            draft={reality}
+            onChange={setReality}
+            tone="accent"
+            optionalNumbers
+          />
+          {guide.questions.map((question, index) => (
+            <TextArea
+              key={`${categoryId}-${index}`}
+              label={question}
+              value={answers[index] ?? ""}
+              max={ANSWER_MAX_LENGTH}
+              rows={2}
+              onChange={(value) => setAnswers(answers.map((answer, i) => (i === index ? value : answer)))}
+            />
+          ))}
           <label className="block">
             <span className="text-sm font-medium">다시 한다면? (선택)</span>
             <textarea
@@ -189,16 +222,28 @@ export function RecordForm({ categories }: { categories: Category[] }) {
   );
 }
 
-function TextArea({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+function TextArea({
+  label,
+  value,
+  onChange,
+  max = OTHER_TEXT_MAX_LENGTH,
+  rows = 4,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  max?: number;
+  rows?: number;
+}) {
   return (
     <label className="block">
       <span className="text-sm font-medium">{label}</span>
       <textarea
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        maxLength={OTHER_TEXT_MAX_LENGTH}
+        maxLength={max}
         required
-        rows={4}
+        rows={rows}
         className={FIELD}
       />
     </label>

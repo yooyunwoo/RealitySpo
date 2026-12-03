@@ -1,6 +1,9 @@
 // 새 경험 기록 요청을 검사한다. DB에 접근하지 않는 순수 함수다.
+import { guideFor } from "./category-guide";
 import {
+  ANSWER_MAX_LENGTH,
   COMMON_ITEM_INFO,
+  type CommonItem,
   OTHER_TEXT_MAX_LENGTH,
   OTHER_TITLE_MAX_LENGTH,
   RETRY_ADVICE_MAX_LENGTH,
@@ -58,22 +61,29 @@ function parseItemValues(
   return values;
 }
 
-const ALL_ITEMS = Object.keys(COMMON_ITEM_INFO) as (keyof typeof COMMON_ITEM_INFO)[];
-
 /**
- * 카테고리 기록의 기간·비용·난이도: 항목마다 비워 둘 수 있다 (null이나 빠진 칸은 값 없음).
+ * 카테고리 기록의 숫자 항목: 그 카테고리가 쓰는 항목만 받고, 항목마다 비워 둘 수 있다 (null이나 빠진 칸은 값 없음).
  * 값이 있으면 공통 항목과 같은 범위의 정수여야 한다.
  */
-function parseOptionalItemValues(raw: unknown, partName: string, errors: string[]): ItemValues {
+function parseOptionalItemValues(
+  raw: unknown,
+  partName: string,
+  items: CommonItem[],
+  errors: string[],
+): ItemValues {
   const values: ItemValues = {};
   if (raw === undefined || raw === null) return values;
   if (!isPlainObject(raw)) {
-    errors.push(`${partName}의 기간·비용·난이도 형식이 올바르지 않습니다.`);
+    errors.push(`${partName}의 숫자 항목 형식이 올바르지 않습니다.`);
     return values;
   }
-  for (const item of ALL_ITEMS) {
-    const value = raw[item];
+  for (const [key, value] of Object.entries(raw)) {
     if (value === undefined || value === null) continue;
+    const item = key as CommonItem;
+    if (!items.includes(item)) {
+      errors.push(`이 카테고리에는 ${COMMON_ITEM_INFO[item]?.label ?? key} 항목이 없습니다.`);
+      continue;
+    }
     const info = COMMON_ITEM_INFO[item];
     if (typeof value !== "number" || !Number.isInteger(value)) {
       errors.push(`${partName}의 ${info.label}은(는) 정수로 입력해 주세요.`);
@@ -105,6 +115,24 @@ function parseTags(raw: unknown, topic: Topic, errors: string[]): string[] {
     if (count !== 1) errors.push(`조건 태그 '${group.name}'에서 하나를 골라 주세요.`);
   }
   return [...chosen];
+}
+
+/** 카테고리 질문의 답: 질문 수만큼의 글 배열. 질문과 짝지어 돌려준다. */
+function parseAnswers(raw: unknown, questions: string[], errors: string[]): { question: string; answer: string }[] {
+  if (!Array.isArray(raw) || raw.length !== questions.length) {
+    errors.push(`질문 ${questions.length}개에 모두 답해 주세요.`);
+    return [];
+  }
+  return questions.map((question, index) => ({
+    question,
+    answer: parseText(raw[index], `'${question}'의 답`, ANSWER_MAX_LENGTH, errors),
+  }));
+}
+
+/** 선택 글: 비어 있으면 null */
+function parseOptionalText(raw: unknown, label: string, max: number, errors: string[]): string | null {
+  if (raw === undefined || raw === null || (typeof raw === "string" && !raw.trim())) return null;
+  return parseText(raw, label, max, errors);
 }
 
 /** 서술형 글을 검사한다. 앞뒤 공백을 지우고, 비어 있거나 너무 길면 errors에 넣는다. */
@@ -152,21 +180,26 @@ export function parseNewRecord(body: unknown, target: RecordTarget): ParseResult
     }
     tagValueIds = parseTags(body.tagValueIds, topic, errors);
   } else {
-    // 카테고리 기록: 조건 태그 없이, 경험 이름과 사전 예상·현실을 글과 (선택) 기간·비용·난이도로 받는다.
-    expectation = parseOptionalItemValues(body.expectation, "사전 예상", errors);
+    // 카테고리 기록: 조건 태그 없이, 경험 이름과 사전 예상 글, 카테고리 숫자 항목(선택),
+    // 현실은 숫자 항목(선택)과 카테고리 질문의 답으로 받는다.
+    const guide = guideFor(target.categoryId);
+    const items = guide.items.map((entry) => entry.item);
+    expectation = parseOptionalItemValues(body.expectation, "사전 예상", items, errors);
     if (Array.isArray(body.tagValueIds) ? body.tagValueIds.length > 0 : present(body.tagValueIds)) {
       errors.push("기타 기록에는 조건 태그가 없습니다.");
     }
     const title = parseText(body.title, "어떤 경험인지", OTHER_TITLE_MAX_LENGTH, errors);
     const expectationText = parseText(body.expectationText, "사전 예상", OTHER_TEXT_MAX_LENGTH, errors);
     let realityText: string | null = null;
+    let answers: { question: string; answer: string }[] = [];
     if (writingType === "retrospective") {
-      realityText = parseText(body.realityText, "현실", OTHER_TEXT_MAX_LENGTH, errors);
-      reality = parseOptionalItemValues(body.reality, "현실", errors);
-    } else if (present(body.realityText) || present(body.reality)) {
+      reality = parseOptionalItemValues(body.reality, "현실", items, errors);
+      answers = parseAnswers(body.answers, guide.questions, errors);
+      realityText = parseOptionalText(body.realityText, "현실", OTHER_TEXT_MAX_LENGTH, errors);
+    } else if (present(body.realityText) || present(body.reality) || present(body.answers)) {
       errors.push("사전 기록형은 경험을 마친 뒤에 현실을 추가합니다.");
     }
-    other = { title, expectationText, realityText };
+    other = { title, expectationText, realityText, answers };
   }
 
   let retryAdvice: string | null = null;
@@ -214,9 +247,10 @@ function parseRetryAdvice(raw: unknown, errors: string[]): string | null | undef
 export type RecordPatch = {
   expectation?: ItemValues;
   reality?: ItemValues;
-  /** `기타` 기록의 서술형 사전 예상·현실 */
+  /** 카테고리 기록의 서술형 사전 예상, 그 밖의 현실 글(null이면 지움), 카테고리 질문의 답 */
   expectationText?: string;
-  realityText?: string;
+  realityText?: string | null;
+  answers?: { question: string; answer: string }[];
   /** null이면 지운다 */
   retryAdvice?: string | null;
   /** 공개 여부. 공개는 현실이 있을 때만 할 수 있다. */
@@ -233,7 +267,7 @@ const UNCHANGEABLE_FIELDS = ["writingType", "categoryId", "topicId", "tagValueId
  */
 export function parseRecordPatch(
   body: unknown,
-  shape: { items: Topic["items"]; isOther: boolean },
+  shape: { items: Topic["items"]; isOther: boolean; questions: string[] },
 ): PatchParseResult {
   if (!isPlainObject(body)) return { ok: false, errors: ["요청 형식이 올바르지 않습니다."] };
 
@@ -245,19 +279,22 @@ export function parseRecordPatch(
   const patch: RecordPatch = {};
   if (shape.isOther) {
     if (body.expectation !== undefined) {
-      patch.expectation = parseOptionalItemValues(body.expectation, "사전 예상", errors);
+      patch.expectation = parseOptionalItemValues(body.expectation, "사전 예상", shape.items, errors);
     }
     if (body.reality !== undefined) {
-      patch.reality = parseOptionalItemValues(body.reality, "현실", errors);
+      patch.reality = parseOptionalItemValues(body.reality, "현실", shape.items, errors);
     }
     if (body.expectationText !== undefined) {
       patch.expectationText = parseText(body.expectationText, "사전 예상", OTHER_TEXT_MAX_LENGTH, errors);
     }
     if (body.realityText !== undefined) {
-      patch.realityText = parseText(body.realityText, "현실", OTHER_TEXT_MAX_LENGTH, errors);
+      patch.realityText = parseOptionalText(body.realityText, "현실", OTHER_TEXT_MAX_LENGTH, errors);
+    }
+    if (body.answers !== undefined) {
+      patch.answers = parseAnswers(body.answers, shape.questions, errors);
     }
   } else {
-    if (body.expectationText !== undefined || body.realityText !== undefined) {
+    if (body.expectationText !== undefined || body.realityText !== undefined || body.answers !== undefined) {
       return { ok: false, errors: ["세부 주제가 있는 기록은 사전 예상과 현실을 공통 항목 값으로 적습니다."] };
     }
     if (body.expectation !== undefined) {

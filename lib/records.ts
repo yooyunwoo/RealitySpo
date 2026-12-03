@@ -4,7 +4,6 @@ import { randomBytes } from "node:crypto";
 import type { Client, Row } from "@libsql/client";
 import { getDb } from "./db";
 import {
-  COMMON_ITEMS,
   daysBetween,
   isCommonItem,
   isWritingType,
@@ -16,6 +15,7 @@ import {
   type PublicRecord,
   type WritingType,
 } from "./experience";
+import { guideFor } from "./category-guide";
 import { hashOwnerKey, newOwnerKey, verifyOwnerKey } from "./owner-key";
 import { parseRecordPatch, type NewRecord } from "./record-input";
 
@@ -44,12 +44,12 @@ export async function createRecord(record: NewRecord): Promise<{ id: string; own
       {
         sql: `INSERT INTO records (
                 id, category_id, topic_id, writing_type,
-                expectation_duration, expectation_cost, expectation_difficulty,
-                reality_duration, reality_cost, reality_difficulty,
-                retry_advice, other_title, expectation_text, reality_text,
+                expectation_duration, expectation_cost, expectation_difficulty, expectation_count,
+                reality_duration, reality_cost, reality_difficulty, reality_count,
+                retry_advice, other_title, expectation_text, reality_text, reality_answers,
                 is_public, is_hidden, password_hash, owner_key_hash,
                 created_at, expectation_updated_at, reality_added_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, '', ?, ?, ?, ?)`,
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, '', ?, ?, ?, ?)`,
         args: [
           id,
           record.categoryId,
@@ -58,13 +58,16 @@ export async function createRecord(record: NewRecord): Promise<{ id: string; own
           expectation.duration ?? null,
           expectation.cost ?? null,
           expectation.difficulty ?? null,
+          expectation.count ?? null,
           reality?.duration ?? null,
           reality?.cost ?? null,
           reality?.difficulty ?? null,
+          reality?.count ?? null,
           record.retryAdvice,
           record.other?.title ?? null,
           record.other?.expectationText ?? null,
           record.other?.realityText ?? null,
+          record.other && record.other.answers.length > 0 ? JSON.stringify(record.other.answers) : null,
           hashOwnerKey(ownerKey),
           now,
           now,
@@ -116,7 +119,22 @@ function otherContent(row: Row): OtherContent | null {
     title: row.other_title ? String(row.other_title) : "기타",
     expectationText: row.expectation_text ? String(row.expectation_text) : "",
     realityText: row.reality_added_at && row.reality_text ? String(row.reality_text) : null,
+    answers: row.reality_added_at ? parseAnswers(row.reality_answers) : [],
   };
+}
+
+function parseAnswers(raw: unknown): OtherContent["answers"] {
+  if (typeof raw !== "string") return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (entry): entry is { question: string; answer: string } =>
+        typeof entry?.question === "string" && typeof entry?.answer === "string",
+    );
+  } catch {
+    return [];
+  }
 }
 
 function topicItems(row: Row): CommonItem[] {
@@ -127,7 +145,7 @@ function topicItems(row: Row): CommonItem[] {
 
 /** 기록에서 읽을 공통 항목: 세부 주제 기록은 그 주제의 항목, 카테고리 기록은 기간·비용·난이도 전부(비어 있을 수 있음) */
 function recordItems(row: Row): CommonItem[] {
-  return row.topic_id ? topicItems(row) : [...COMMON_ITEMS];
+  return row.topic_id ? topicItems(row) : guideFor(String(row.category_id)).items.map((entry) => entry.item);
 }
 
 type RecordTag = OwnerRecord["tags"][number];
@@ -231,13 +249,20 @@ export async function updateRecord(
   if (access.kind !== "ok") return access;
   const { row } = access;
 
-  const parsed = parseRecordPatch(body, { items: topicItems(row), isOther: !row.topic_id });
+  const parsed = parseRecordPatch(body, {
+    items: recordItems(row),
+    isOther: !row.topic_id,
+    questions: guideFor(String(row.category_id)).questions,
+  });
   if (!parsed.ok) return { kind: "invalid", errors: parsed.errors };
   const { patch } = parsed;
 
   const hasReality = row.reality_added_at !== null;
   const changesExpectation = patch.expectation !== undefined || patch.expectationText !== undefined;
-  const addsReality = patch.reality !== undefined || patch.realityText !== undefined;
+  const addsReality = patch.reality !== undefined || patch.realityText !== undefined || patch.answers !== undefined;
+  if (!row.topic_id && !hasReality && addsReality && !patch.answers) {
+    return { kind: "invalid", errors: ["현실을 추가하려면 질문에 답해 주세요."] };
+  }
   if (changesExpectation && (hasReality || addsReality)) {
     return { kind: "conflict", errors: [EXPECTATION_LOCKED] };
   }
@@ -255,9 +280,9 @@ export async function updateRecord(
     // 현실이 없는 경우에만 바뀌도록 조건을 걸어, 동시에 현실이 추가되어도 잠금이 깨지지 않게 한다.
     statements.push({
       sql: `UPDATE records SET expectation_duration = ?, expectation_cost = ?, expectation_difficulty = ?,
-              expectation_updated_at = ?
+              expectation_count = ?, expectation_updated_at = ?
             WHERE id = ? AND reality_added_at IS NULL`,
-      args: [values.duration ?? null, values.cost ?? null, values.difficulty ?? null, now, id],
+      args: [values.duration ?? null, values.cost ?? null, values.difficulty ?? null, values.count ?? null, now, id],
     });
   }
   if (patch.expectationText !== undefined) {
@@ -276,10 +301,16 @@ export async function updateRecord(
   if (patch.reality) {
     const values = patch.reality;
     statements.push({
-      sql: `UPDATE records SET reality_duration = ?, reality_cost = ?, reality_difficulty = ?,
+      sql: `UPDATE records SET reality_duration = ?, reality_cost = ?, reality_difficulty = ?, reality_count = ?,
               reality_added_at = COALESCE(reality_added_at, ?)
             WHERE id = ?`,
-      args: [values.duration ?? null, values.cost ?? null, values.difficulty ?? null, now, id],
+      args: [values.duration ?? null, values.cost ?? null, values.difficulty ?? null, values.count ?? null, now, id],
+    });
+  }
+  if (patch.answers !== undefined) {
+    statements.push({
+      sql: "UPDATE records SET reality_answers = ?, reality_added_at = COALESCE(reality_added_at, ?) WHERE id = ?",
+      args: [JSON.stringify(patch.answers), now, id],
     });
   }
   if (patch.retryAdvice !== undefined) {

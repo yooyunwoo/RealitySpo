@@ -1,7 +1,10 @@
 // 화면과 서버가 함께 쓰는 경험 기록의 기본 용어와 값. (용어는 GLOSSARY.md를 따른다.)
 
-/** 공통 항목. 단위는 모든 세부 주제에서 고정이다. */
-export const COMMON_ITEMS = ["duration", "cost", "difficulty"] as const;
+/**
+ * 공통 항목. 기본 이름과 단위는 아래와 같고, 카테고리 기록은 카테고리마다 이름·단위를 바꿔 쓴다 (category-guide.ts).
+ * count(횟수)는 카테고리 기록에서만 쓴다: 본 집 수, 지원 횟수처럼 세는 값.
+ */
+export const COMMON_ITEMS = ["duration", "cost", "count", "difficulty"] as const;
 export type CommonItem = (typeof COMMON_ITEMS)[number];
 
 export const COMMON_ITEM_INFO: Record<
@@ -10,17 +13,19 @@ export const COMMON_ITEM_INFO: Record<
 > = {
   duration: { label: "기간", unit: "일", min: 0, max: 3650 },
   cost: { label: "비용", unit: "원", min: 0, max: 1_000_000_000 },
+  count: { label: "횟수", unit: "회", min: 0, max: 10_000 },
   difficulty: { label: "난이도", unit: "점", min: 1, max: 5 },
 };
 
-/** 화면 표시용: 14 → "14일", 22000 → "22,000원", 4 → "4점" */
-export function formatItemValue(item: CommonItem, value: number): string {
-  return `${value.toLocaleString("ko-KR")}${COMMON_ITEM_INFO[item].unit}`;
+/** 화면 표시용: 14 → "14일", 22000 → "22,000원", 4 → "4점". unit을 주면 그 단위로 쓴다 (예: "곳"). */
+export function formatItemValue(item: CommonItem, value: number, unit = COMMON_ITEM_INFO[item].unit): string {
+  return `${value.toLocaleString("ko-KR")}${unit}`;
 }
 
 const CHANGE_WORDS: Record<CommonItem, { more: string; less: string }> = {
   duration: { more: "예상보다 길었음", less: "예상보다 짧았음" },
   cost: { more: "예상보다 더 들었음", less: "예상보다 덜 들었음" },
+  count: { more: "예상보다 많았음", less: "예상보다 적었음" },
   difficulty: { more: "예상보다 어려웠음", less: "예상보다 쉬웠음" },
 };
 
@@ -29,6 +34,7 @@ export function describeChange(
   item: CommonItem,
   expected: number,
   actual: number,
+  unit?: string,
 ): { direction: "more" | "same" | "less"; text: string } {
   const diff = actual - expected;
   if (diff === 0) return { direction: "same", text: "예상과 같음" };
@@ -36,7 +42,7 @@ export function describeChange(
   const sign = diff > 0 ? "+" : "−";
   return {
     direction,
-    text: `${sign}${formatItemValue(item, Math.abs(diff))} · ${CHANGE_WORDS[item][direction]}`,
+    text: `${sign}${formatItemValue(item, Math.abs(diff), unit)} · ${CHANGE_WORDS[item][direction]}`,
   };
 }
 
@@ -84,6 +90,8 @@ export const RETRY_ADVICE_MAX_LENGTH = 2000;
 /** `기타` 기록: 경험 이름과 서술형 사전 예상·현실 */
 export const OTHER_TITLE_MAX_LENGTH = 60;
 export const OTHER_TEXT_MAX_LENGTH = 2000;
+/** 카테고리 질문 답 하나의 최대 길이 */
+export const ANSWER_MAX_LENGTH = 500;
 
 /**
  * `기타` 기록의 서술형 내용. 세부 주제가 없어 공통 항목·조건 태그가 없고, 집계와 현실 리포트에 들어가지 않는다.
@@ -93,8 +101,10 @@ export type OtherContent = {
   /** 경험 이름 (작성자가 적은 짧은 설명) */
   title: string;
   expectationText: string;
-  /** 현실을 추가하기 전에는 null */
+  /** 그 밖에 남긴 현실 글 (선택). 현실을 추가하기 전에는 null */
   realityText: string | null;
+  /** 카테고리 질문과 답 (현실을 추가할 때 함께 남긴다). 없으면 빈 배열 */
+  answers: { question: string; answer: string }[];
 };
 
 /** 카탈로그: 경험 카테고리 > 세부 주제 > 공통 항목과 조건 태그 */

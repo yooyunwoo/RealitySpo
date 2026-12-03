@@ -30,6 +30,7 @@ export function ItemInputs({
   onChange,
   tone,
   optionalNumbers = false,
+  labels,
 }: {
   name: string;
   items: CommonItem[];
@@ -38,6 +39,8 @@ export function ItemInputs({
   tone: "expect" | "accent";
   /** 기간·비용을 비워 둘 수 있게 한다 (카테고리 기록) */
   optionalNumbers?: boolean;
+  /** 카테고리마다 다른 항목 이름·단위 */
+  labels?: Partial<Record<CommonItem, { label: string; unit: string }>>;
 }) {
   const selected = tone === "expect" ? "border-expect bg-expect-soft" : "border-accent bg-accent-soft";
   return (
@@ -45,7 +48,7 @@ export function ItemInputs({
       {items
         .filter((item) => item !== "difficulty")
         .map((item) => {
-          const info = COMMON_ITEM_INFO[item];
+          const info = { ...COMMON_ITEM_INFO[item], ...labels?.[item] };
           return (
             <label key={item} className="block">
               <span className="text-sm font-medium">

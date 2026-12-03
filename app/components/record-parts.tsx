@@ -1,7 +1,7 @@
 // 경험 기록을 보여 주는 조각들. 상태가 없어서 서버·클라이언트 컴포넌트 어디서든 쓸 수 있다.
 import Link from "next/link";
+import { guideFor, guideItemMap } from "@/lib/category-guide";
 import {
-  COMMON_ITEMS,
   COMMON_ITEM_INFO,
   DIFFICULTY_SCALE,
   WRITING_TYPE_INFO,
@@ -14,10 +14,12 @@ import {
   type PublicRecord,
 } from "@/lib/experience";
 
-function valueText(values: ItemValues | null, item: CommonItem): string {
+type Labels = Partial<Record<CommonItem, { label: string; unit: string }>>;
+
+function valueText(values: ItemValues | null, item: CommonItem, unit?: string): string {
   const value = values?.[item];
   if (value === undefined) return "—";
-  const text = formatItemValue(item, value);
+  const text = formatItemValue(item, value, unit);
   if (item !== "difficulty") return text;
   const description = DIFFICULTY_SCALE.find((step) => step.score === value)?.description;
   return description ? `${text} · ${description}` : text;
@@ -29,9 +31,9 @@ const CHANGE_STYLE = {
   same: "text-muted",
 } as const;
 
-function ChangeText({ item, expected, actual }: { item: CommonItem; expected?: number; actual?: number }) {
+function ChangeText({ item, expected, actual, unit }: { item: CommonItem; expected?: number; actual?: number; unit?: string }) {
   if (expected === undefined || actual === undefined) return <span className="text-muted">—</span>;
-  const change = describeChange(item, expected, actual);
+  const change = describeChange(item, expected, actual, unit);
   return <span className={`font-medium ${CHANGE_STYLE[change.direction]}`}>{change.text}</span>;
 }
 
@@ -43,27 +45,32 @@ export function ComparisonTable({
   items,
   expectation,
   reality,
+  labels,
 }: {
   items: CommonItem[];
   expectation: ItemValues;
   reality: ItemValues | null;
+  /** 카테고리마다 다른 항목 이름·단위 */
+  labels?: Labels;
 }) {
+  const label = (item: CommonItem) => labels?.[item]?.label ?? COMMON_ITEM_INFO[item].label;
+  const unit = (item: CommonItem) => labels?.[item]?.unit;
   return (
     <>
       <ul className="divide-y divide-line rounded-2xl border border-line bg-card sm:hidden">
         {items.map((item) => (
           <li key={item} className="space-y-2 p-4">
             <div className="flex items-baseline justify-between gap-3">
-              <span className="font-bold">{COMMON_ITEM_INFO[item].label}</span>
+              <span className="font-bold">{label(item)}</span>
               <span className="text-right text-sm">
-                <ChangeText item={item} expected={expectation[item]} actual={reality?.[item]} />
+                <ChangeText item={item} expected={expectation[item]} actual={reality?.[item]} unit={unit(item)} />
               </span>
             </div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
               <dt className="font-medium text-expect">사전 예상</dt>
-              <dd>{valueText(expectation, item)}</dd>
+              <dd>{valueText(expectation, item, unit(item))}</dd>
               <dt className="font-medium text-accent">현실</dt>
-              <dd>{valueText(reality, item)}</dd>
+              <dd>{valueText(reality, item, unit(item))}</dd>
             </dl>
           </li>
         ))}
@@ -81,11 +88,11 @@ export function ComparisonTable({
           <tbody>
             {items.map((item) => (
               <tr key={item} className="border-b border-line last:border-0">
-                <th className="px-4 py-3 font-medium">{COMMON_ITEM_INFO[item].label}</th>
-                <td className="px-4 py-3">{valueText(expectation, item)}</td>
-                <td className="px-4 py-3">{valueText(reality, item)}</td>
+                <th className="px-4 py-3 font-medium">{label(item)}</th>
+                <td className="px-4 py-3">{valueText(expectation, item, unit(item))}</td>
+                <td className="px-4 py-3">{valueText(reality, item, unit(item))}</td>
                 <td className="px-4 py-3">
-                  <ChangeText item={item} expected={expectation[item]} actual={reality?.[item]} />
+                  <ChangeText item={item} expected={expectation[item]} actual={reality?.[item]} unit={unit(item)} />
                 </td>
               </tr>
             ))}
@@ -106,11 +113,18 @@ export function TextComparison({ other }: { other: OtherContent }) {
       </section>
       <section className="rounded-2xl border border-line bg-card p-4 sm:p-5">
         <h3 className="mb-1 text-sm font-bold text-accent">현실</h3>
-        {other.realityText ? (
-          <p className="whitespace-pre-wrap text-sm">{other.realityText}</p>
-        ) : (
-          <p className="text-sm text-muted">아직 추가하지 않았습니다.</p>
+        {other.answers.length === 0 && !other.realityText && <p className="text-sm text-muted">아직 추가하지 않았습니다.</p>}
+        {other.answers.length > 0 && (
+          <dl className="space-y-2 text-sm">
+            {other.answers.map(({ question, answer }) => (
+              <div key={question}>
+                <dt className="text-xs text-muted">{question}</dt>
+                <dd className="whitespace-pre-wrap">{answer}</dd>
+              </div>
+            ))}
+          </dl>
         )}
+        {other.realityText && <p className="mt-2 whitespace-pre-wrap text-sm">{other.realityText}</p>}
       </section>
     </div>
   );
@@ -120,15 +134,28 @@ export function TextComparison({ other }: { other: OtherContent }) {
 export function RecordComparison({
   record,
 }: {
-  record: { topic: { items: CommonItem[] } | null; other: OtherContent | null; expectation: ItemValues; reality: ItemValues | null };
+  record: {
+    category: { id: string };
+    topic: { items: CommonItem[] } | null;
+    other: OtherContent | null;
+    expectation: ItemValues;
+    reality: ItemValues | null;
+  };
 }) {
   if (record.other) {
-    const items = COMMON_ITEMS.filter(
-      (item) => record.expectation[item] !== undefined || record.reality?.[item] !== undefined,
-    );
+    const items = guideFor(record.category.id)
+      .items.map(({ item }) => item)
+      .filter((item) => record.expectation[item] !== undefined || record.reality?.[item] !== undefined);
     return (
       <div className="space-y-3">
-        {items.length > 0 && <ComparisonTable items={items} expectation={record.expectation} reality={record.reality} />}
+        {items.length > 0 && (
+          <ComparisonTable
+            items={items}
+            expectation={record.expectation}
+            reality={record.reality}
+            labels={guideItemMap(record.category.id)}
+          />
+        )}
         <TextComparison other={record.other} />
       </div>
     );

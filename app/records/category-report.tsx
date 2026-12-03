@@ -2,18 +2,23 @@
 // AI가 비슷한 경험끼리 묶고 묶음마다 꼭 알아야 할 한 줄을 쓴다. 퍼센트는 서버가 센 값이다.
 // 한눈에 볼 핵심만 펼쳐 두고, 좋았던 점·아쉬웠던 점과 묶인 기록은 눌러서 본다.
 import { connection } from "next/server";
+import { guideFor } from "@/lib/category-guide";
 import { categoryReport, type ExperienceGroup, type ItemChange } from "@/lib/category-report";
 
 const WORDS: Record<ItemChange["item"], { more: string; same: string; less: string }> = {
   duration: { more: "예상보다 오래 걸림", same: "예상과 같음", less: "예상보다 빨리 끝남" },
   cost: { more: "예상보다 더 듦", same: "예상과 같음", less: "예상보다 덜 듦" },
+  count: { more: "예상보다 많음", same: "예상과 같음", less: "예상보다 적음" },
   difficulty: { more: "예상보다 어려움", same: "예상과 같음", less: "예상보다 쉬움" },
 };
 
-/** 가장 많은 쪽을 퍼센트로: "기간 67% 예상보다 오래 걸림" */
+const formatNumber = (value: number) => Number(value.toFixed(1)).toLocaleString("ko-KR");
+
+/** 예상과 실제의 중앙값과, 가장 많은 쪽의 비율: "본 집 수 3곳 → 9곳 · 75% 예상보다 많음" */
 function headline(change: ItemChange): string {
   const top = (["more", "less", "same"] as const).toSorted((a, b) => change[b] - change[a])[0];
-  return `${change.label} ${Math.round((change[top] / change.compared) * 100)}% ${WORDS[change.item][top]}`;
+  const values = `${formatNumber(change.expectedMedian)}${change.unit} → ${formatNumber(change.actualMedian)}${change.unit}`;
+  return `${change.label} ${values} · ${Math.round((change[top] / change.compared) * 100)}% ${WORDS[change.item][top]}`;
 }
 
 function Points({ title, points, tone }: { title: string; points: string[]; tone: string }) {
@@ -48,7 +53,7 @@ function Group({ group }: { group: ExperienceGroup }) {
               {group.changes.map((change) => (
                 <span
                   key={change.item}
-                  title={`${change.compared}건 중 ${WORDS[change.item].more} ${change.more}건, ${WORDS[change.item].same} ${change.same}건, ${WORDS[change.item].less} ${change.less}건`}
+                  title={`예상·실제는 중앙값. ${change.compared}건 중 ${WORDS[change.item].more} ${change.more}건, ${WORDS[change.item].same} ${change.same}건, ${WORDS[change.item].less} ${change.less}건`}
                 >
                   {headline(change)}
                 </span>
@@ -61,6 +66,7 @@ function Group({ group }: { group: ExperienceGroup }) {
             <Points title="좋았던 점" points={group.good} tone="text-expect" />
             <Points title="아쉬웠던 점" points={group.bad} tone="text-accent" />
           </div>
+          <Points title="이렇게 해 보세요" points={group.tips} tone="text-ink" />
           <p className="text-xs text-muted">묶인 기록: {group.titles.join(", ")}</p>
         </div>
       </details>
@@ -71,6 +77,7 @@ function Group({ group }: { group: ExperienceGroup }) {
 export async function CategoryReport({ category }: { category: { id: string; name: string } }) {
   await connection();
   const result = await categoryReport(category);
+  const { links } = guideFor(category.id);
 
   return (
     <section className="space-y-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
@@ -98,6 +105,26 @@ export async function CategoryReport({ category }: { category: { id: string; nam
             <p className="border-t border-line pt-3 text-xs text-muted">그 밖의 경험: {result.others.join(", ")}</p>
           )}
         </>
+      )}
+      {links.length > 0 && (
+        <div className="border-t border-line pt-4">
+          <h3 className="mb-2 text-sm font-bold">참고하면 좋은 곳</h3>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {links.map((link) => (
+              <li key={link.url}>
+                <a
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block rounded-lg bg-paper px-3 py-2 hover:bg-accent-soft"
+                >
+                  <span className="block text-sm font-medium">{link.name} ↗</span>
+                  <span className="block text-xs text-muted">{link.description}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

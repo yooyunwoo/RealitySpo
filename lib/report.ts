@@ -47,6 +47,7 @@ const SYSTEM_PROMPT = [
 const CHANGE_WORDS: Record<CommonItem, Record<keyof ChangeCounts, string>> = {
   duration: { more: "예상보다 길었음", same: "예상과 같았음", less: "예상보다 짧았음" },
   cost: { more: "예상보다 더 들었음", same: "예상과 같았음", less: "예상보다 덜 들었음" },
+  count: { more: "예상보다 많았음", same: "예상과 같았음", less: "예상보다 적었음" },
   difficulty: { more: "예상보다 어려웠음", same: "예상과 같았음", less: "예상보다 쉬웠음" },
 };
 

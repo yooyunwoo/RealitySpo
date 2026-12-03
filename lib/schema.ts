@@ -92,6 +92,10 @@ export const ADDED_COLUMNS: { table: string; column: string; definition: string 
   { table: "records", column: "reality_text", definition: "TEXT" },
   // 기록 비밀번호 대신 작성한 브라우저의 소유 키로 관리 (기록 비밀번호 제거)
   { table: "records", column: "owner_key_hash", definition: "TEXT" },
+  // 카테고리별 기록 안내: 횟수 항목과 카테고리 질문의 답(JSON 배열 [{question, answer}])
+  { table: "records", column: "expectation_count", definition: "INTEGER" },
+  { table: "records", column: "reality_count", definition: "INTEGER" },
+  { table: "records", column: "reality_answers", definition: "TEXT" },
 ];
 
 type Seed = {

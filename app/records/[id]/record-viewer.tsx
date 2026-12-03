@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { ItemInputs, toDraft, toValues, type ItemDraft } from "@/app/components/item-inputs";
 import { CategoryReportLink, PublicRecordView, RecordComparison, TagChips } from "@/app/components/record-parts";
 import {
-  COMMON_ITEMS,
+  ANSWER_MAX_LENGTH,
   OTHER_TEXT_MAX_LENGTH,
   RETRY_ADVICE_MAX_LENGTH,
   WRITING_TYPE_INFO,
@@ -14,6 +14,7 @@ import {
   type OwnerRecord,
   type PublicRecord,
 } from "@/lib/experience";
+import { guideFor, guideItemMap } from "@/lib/category-guide";
 import { forgetRecord, ownerKeyOf, subscribeRecentRecords } from "@/lib/recent-records";
 import { FlagForm } from "./flag-form";
 
@@ -313,16 +314,26 @@ function EditorShell({
 }
 
 /** `기타` 기록의 서술형 사전 예상·현실 입력 */
-function OtherTextInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+function OtherTextInput({
+  label,
+  value,
+  onChange,
+  max = OTHER_TEXT_MAX_LENGTH,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  max?: number;
+}) {
   return (
     <label className="block">
       <span className="text-sm font-medium">{label}</span>
       <textarea
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        maxLength={OTHER_TEXT_MAX_LENGTH}
+        maxLength={max}
         required
-        rows={4}
+        rows={max === OTHER_TEXT_MAX_LENGTH ? 4 : 2}
         className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2"
       />
     </label>
@@ -337,7 +348,8 @@ type EditorProps = {
 };
 
 function ExpectationEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
-  const items = record.topic?.items ?? [...COMMON_ITEMS];
+  const items = record.topic?.items ?? guideFor(record.category.id).items.map((entry) => entry.item);
+  const labels = record.other ? guideItemMap(record.category.id) : undefined;
   const [draft, setDraft] = useState<ItemDraft>(() => toDraft(record.expectation));
   const [text, setText] = useState(record.other?.expectationText ?? "");
   const [errors, setErrors] = useState<string[]>([]);
@@ -365,7 +377,15 @@ function ExpectationEditor({ record, ownerKey, onCancel, onSaved }: EditorProps)
     >
       {record.other ? (
         <>
-          <ItemInputs name="edit-expectation" items={items} draft={draft} onChange={setDraft} tone="expect" optionalNumbers />
+          <ItemInputs
+            name="edit-expectation"
+            items={items}
+            labels={labels}
+            draft={draft}
+            onChange={setDraft}
+            tone="expect"
+            optionalNumbers
+          />
           <OtherTextInput label="어떨 거라 예상했나요?" value={text} onChange={setText} />
         </>
       ) : (
@@ -376,10 +396,14 @@ function ExpectationEditor({ record, ownerKey, onCancel, onSaved }: EditorProps)
 }
 
 function RealityEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
-  const items = record.topic?.items ?? [...COMMON_ITEMS];
+  const items = record.topic?.items ?? guideFor(record.category.id).items.map((entry) => entry.item);
+  const labels = record.other ? guideItemMap(record.category.id) : undefined;
   const adding = !record.reality;
   const [draft, setDraft] = useState<ItemDraft>(() => toDraft(record.reality));
-  const [text, setText] = useState(record.other?.realityText ?? "");
+  const questions = guideFor(record.category.id).questions;
+  const [answers, setAnswers] = useState<string[]>(() =>
+    questions.map((question) => record.other?.answers.find((entry) => entry.question === question)?.answer ?? ""),
+  );
   const [retryAdvice, setRetryAdvice] = useState(record.retryAdvice ?? "");
   const [lockConfirmed, setLockConfirmed] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -389,7 +413,7 @@ function RealityEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
     setSaving(true);
     const result = await patchRecord(record.id, {
       ownerKey,
-      ...(record.other ? { realityText: text, reality: toValues(draft, items) } : { reality: toValues(draft, items) }),
+      ...(record.other ? { answers, reality: toValues(draft, items) } : { reality: toValues(draft, items) }),
       retryAdvice: retryAdvice.trim() ? retryAdvice : null,
     });
     setSaving(false);
@@ -408,8 +432,24 @@ function RealityEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
     >
       {record.other ? (
         <>
-          <ItemInputs name="edit-reality" items={items} draft={draft} onChange={setDraft} tone="accent" optionalNumbers />
-          <OtherTextInput label="실제로는 어땠나요?" value={text} onChange={setText} />
+          <ItemInputs
+            name="edit-reality"
+            items={items}
+            labels={labels}
+            draft={draft}
+            onChange={setDraft}
+            tone="accent"
+            optionalNumbers
+          />
+          {questions.map((question, index) => (
+            <OtherTextInput
+              key={question}
+              label={question}
+              value={answers[index]}
+              max={ANSWER_MAX_LENGTH}
+              onChange={(value) => setAnswers(answers.map((answer, i) => (i === index ? value : answer)))}
+            />
+          ))}
         </>
       ) : (
         <ItemInputs name="edit-reality" items={items} draft={draft} onChange={setDraft} tone="accent" />
