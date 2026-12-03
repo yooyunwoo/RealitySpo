@@ -12,6 +12,7 @@ import {
   type ItemValues,
   type OwnerRecord,
   type PublicRecord,
+  type WritingType,
 } from "./experience";
 import { hashPassword, verifyPassword } from "./password";
 import { parseRecordPatch, type NewRecord } from "./record-input";
@@ -312,31 +313,44 @@ export async function getPublicRecord(id: string): Promise<PublicLookup> {
 
 export const PUBLIC_LIST_LIMIT = 100;
 
-/**
- * 동일 조건의 공개 기록 목록 (최근에 현실이 추가된 순).
- * tagValueIds를 모두 가진 기록만 나온다. 고르지 않은 조건 태그 그룹은 어떤 값이든 상관없다.
- */
-export async function listPublicRecords(filter: {
-  topicId: string | null;
-  tagValueIds: string[];
-}): Promise<PublicRecord[]> {
-  const db = await getDb();
+export type PublicFilter = { topicId: string | null; tagValueIds: string[] };
+
+/** 동일 조건의 공개 기록을 고르는 WHERE 절: 고른 조건 태그를 모두 가진 기록만. 고르지 않은 그룹은 상관없다. */
+function publicFilterWhere(filter: PublicFilter): { where: string; args: (string | number | null)[] } {
   const tagIds = [...new Set(filter.tagValueIds)];
   const tagCondition = tagIds.length
     ? `AND (SELECT COUNT(*) FROM record_tags rt WHERE rt.record_id = r.id
               AND rt.tag_value_id IN (${tagIds.map(() => "?").join(", ")})) = ?`
     : "";
-  const result = await db.execute({
-    sql: `${RECORD_SELECT}
-          WHERE ${IS_PUBLIC_RECORD}
-            AND (? IS NULL OR r.topic_id = ?)
-            ${tagCondition}
-          ORDER BY r.reality_added_at DESC, r.id
-          LIMIT ${PUBLIC_LIST_LIMIT}`,
+  return {
+    where: `WHERE ${IS_PUBLIC_RECORD} AND (? IS NULL OR r.topic_id = ?) ${tagCondition}`,
     args: [filter.topicId, filter.topicId, ...(tagIds.length ? [...tagIds, tagIds.length] : [])],
+  };
+}
+
+/** 동일 조건의 공개 기록 목록 (최근에 현실이 추가된 순, 최대 PUBLIC_LIST_LIMIT건). */
+export async function listPublicRecords(filter: PublicFilter): Promise<PublicRecord[]> {
+  const db = await getDb();
+  const { where, args } = publicFilterWhere(filter);
+  const result = await db.execute({
+    sql: `${RECORD_SELECT} ${where} ORDER BY r.reality_added_at DESC, r.id LIMIT ${PUBLIC_LIST_LIMIT}`,
+    args,
   });
   const tags = await loadTags(db, result.rows.map((row) => String(row.id)));
   return result.rows.map((row) => toPublicRecord(row, tags.get(String(row.id)) ?? []));
+}
+
+/** 집계용: 동일 조건의 모든 공개 기록의 작성 유형과 사전 예상·현실 값 (건수 제한 없음). */
+export async function listPublicRecordValues(
+  filter: PublicFilter,
+): Promise<{ writingType: WritingType; expectation: ItemValues; reality: ItemValues }[]> {
+  const db = await getDb();
+  const { where, args } = publicFilterWhere(filter);
+  const result = await db.execute({ sql: `${RECORD_SELECT} ${where}`, args });
+  return result.rows.map((row) => {
+    const record = toPublicRecord(row, []);
+    return { writingType: record.writingType, expectation: record.expectation, reality: record.reality };
+  });
 }
 
 export type DeleteResult = { kind: "deleted" } | { kind: "not-found" } | { kind: "wrong-password" };

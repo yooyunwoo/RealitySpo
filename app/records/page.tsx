@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { PublicRecordView } from "@/app/components/record-parts";
 import { getCatalog } from "@/lib/catalog";
 import { PUBLIC_LIST_LIMIT, listPublicRecords } from "@/lib/records";
+import { aggregateConditions } from "@/lib/statistics";
+import { AggregatePanel } from "./aggregate-panel";
 import { RecordFilter } from "./record-filter";
 
 export const metadata: Metadata = { title: "공개 기록 · 현실스포" };
@@ -28,11 +30,16 @@ async function FilteredRecords({ searchParams }: { searchParams: SearchParams })
   // 이 세부 주제에 있는 조건 태그만 쓴다.
   const known = new Set(topic.tagGroups.flatMap((group) => group.values.map((value) => value.id)));
   const tagValueIds = asList(params.tag).filter((id) => known.has(id));
-  const records = await listPublicRecords({ topicId: topic.id, tagValueIds });
+  const [records, aggregate] = await Promise.all([
+    listPublicRecords({ topicId: topic.id, tagValueIds }),
+    aggregateConditions(topic, tagValueIds),
+  ]);
 
   return (
     <div className="space-y-8">
       <RecordFilter categories={categories} topicId={topic.id} tagValueIds={tagValueIds} />
+      <AggregatePanel data={aggregate} items={topic.items} />
+      <h2 className="text-lg font-bold">개별 공개 기록</h2>
       <p className="text-sm text-muted">
         {tagValueIds.length > 0 ? "고른 조건이 모두 같은 " : ""}공개 기록 {records.length}건
         {records.length >= PUBLIC_LIST_LIMIT && ` (최근 ${PUBLIC_LIST_LIMIT}건까지 보여 줍니다)`}
