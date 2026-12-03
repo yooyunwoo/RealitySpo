@@ -3,7 +3,7 @@ import "server-only";
 import { getDb } from "./db";
 import { isCommonItem, type Category, type Topic } from "./experience";
 
-/** 세부 주제가 하나 이상 있는 카테고리만, 정렬 순서대로 돌려준다. */
+/** 모든 경험 카테고리를 정렬 순서대로 돌려준다. 세부 주제가 없는 카테고리에도 `기타`로 기록할 수 있다. */
 export async function getCatalog(): Promise<Category[]> {
   const db = await getDb();
   const [categories, topics, groups, values] = await db.batch(
@@ -35,13 +35,21 @@ export async function getCatalog(): Promise<Category[]> {
       })),
   }));
 
-  return categories.rows
-    .map((row) => ({
-      id: String(row.id),
-      name: String(row.name),
-      topics: topicList.filter((topic) => topic.categoryId === row.id),
-    }))
-    .filter((category) => category.topics.length > 0);
+  return categories.rows.map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    topics: topicList.filter((topic) => topic.categoryId === row.id),
+  }));
+}
+
+/** 세부 주제가 하나 이상 있는 카테고리만 (공개 기록 필터, 세부 주제 목록용) */
+export function withTopics(categories: Category[]): Category[] {
+  return categories.filter((category) => category.topics.length > 0);
+}
+
+export async function findCategory(categoryId: string): Promise<Category | null> {
+  const catalog = await getCatalog();
+  return catalog.find((category) => category.id === categoryId) ?? null;
 }
 
 export async function findTopic(topicId: string): Promise<Topic | null> {

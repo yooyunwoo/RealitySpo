@@ -11,6 +11,7 @@ import {
 import { GET as listPublicRecordsRoute } from "@/app/api/public-records/route";
 import { GET as aggregatesRoute } from "@/app/api/aggregates/route";
 import { GET as reportsRoute } from "@/app/api/reports/route";
+import { POST as suggestionsRoute } from "@/app/api/suggestions/route";
 
 const BASE = "http://localhost";
 
@@ -114,6 +115,25 @@ export function preRecordBody(overrides: Record<string, unknown> = {}) {
     expectation: { duration: 3, cost: 0, difficulty: 2 },
     tagValueIds: FIRST_TOPIC_TAGS,
     password: "pass1234",
+    ...overrides,
+  };
+}
+
+export async function createSuggestion(body: unknown) {
+  return suggestionsRoute(jsonRequest("/api/suggestions", body));
+}
+
+/** 세부 주제가 없는 카테고리의 `기타` 회고 작성형 기록 */
+export const OTHER_CATEGORY_ID = "housing-independence";
+export function otherBody(overrides: Record<string, unknown> = {}) {
+  return {
+    categoryId: OTHER_CATEGORY_ID,
+    writingType: "retrospective",
+    title: "첫 자취방 구하기",
+    expectationText: "2주면 마음에 드는 방을 찾을 줄 알았다.",
+    realityText: "6주 동안 방 12곳을 보고 나서야 계약했다.",
+    retryAdvice: "부동산 앱 알림부터 켜 두겠다.",
+    password: "비밀1234",
     ...overrides,
   };
 }

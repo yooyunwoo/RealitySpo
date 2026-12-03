@@ -6,8 +6,10 @@ import {
   WRITING_TYPE_INFO,
   describeChange,
   formatItemValue,
+  recordTitle,
   type CommonItem,
   type ItemValues,
+  type OtherContent,
   type PublicRecord,
 } from "@/lib/experience";
 
@@ -70,6 +72,41 @@ export function ComparisonTable({
   );
 }
 
+/** `기타` 기록의 서술형 사전 예상 · 현실 */
+export function TextComparison({ other }: { other: OtherContent }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <section className="rounded-2xl border border-line bg-card p-5">
+        <h3 className="mb-1 text-sm font-bold text-expect">사전 예상</h3>
+        <p className="whitespace-pre-wrap text-sm">{other.expectationText}</p>
+      </section>
+      <section className="rounded-2xl border border-line bg-card p-5">
+        <h3 className="mb-1 text-sm font-bold text-accent">현실</h3>
+        {other.realityText ? (
+          <p className="whitespace-pre-wrap text-sm">{other.realityText}</p>
+        ) : (
+          <p className="text-sm text-muted">아직 추가하지 않았습니다.</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** 기록 비교 영역: 세부 주제 기록은 공통 항목 표, `기타` 기록은 서술형 글 */
+export function RecordComparison({
+  record,
+}: {
+  record: { topic: { items: CommonItem[] } | null; other: OtherContent | null; expectation: ItemValues; reality: ItemValues | null };
+}) {
+  if (record.other) return <TextComparison other={record.other} />;
+  return <ComparisonTable items={record.topic?.items ?? []} expectation={record.expectation} reality={record.reality} />;
+}
+
+/** `기타` 기록 표시 */
+export function OtherChip() {
+  return <span className="rounded-full border border-dashed border-line px-3 py-1 text-muted">기타 · 집계 제외</span>;
+}
+
 export function TagChips({ tags }: { tags: PublicRecord["tags"] }) {
   return (
     <>
@@ -92,7 +129,7 @@ function publicMeta(record: PublicRecord): string {
 
 /** 공개 기록 하나. compact이면 목록용으로 제목을 고유 주소 링크로 보여 준다. */
 export function PublicRecordView({ record, compact = false }: { record: PublicRecord; compact?: boolean }) {
-  const title = record.topic?.name ?? "기타";
+  const title = recordTitle(record);
   return (
     <article className="space-y-4">
       <header className="space-y-2">
@@ -108,11 +145,12 @@ export function PublicRecordView({ record, compact = false }: { record: PublicRe
         )}
         <div className="flex flex-wrap gap-2 text-sm">
           <span className="rounded-full bg-ink px-3 py-1 text-paper">{WRITING_TYPE_INFO[record.writingType].label}</span>
+          {record.other && <OtherChip />}
           <TagChips tags={record.tags} />
         </div>
         <p className="text-xs text-muted">{publicMeta(record)}</p>
       </header>
-      <ComparisonTable items={record.topic?.items ?? []} expectation={record.expectation} reality={record.reality} />
+      <RecordComparison record={record} />
       {record.retryAdvice && (
         <section className="rounded-2xl border border-line bg-card p-5">
           <h3 className="mb-1 text-sm font-bold">다시 한다면?</h3>

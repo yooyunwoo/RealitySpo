@@ -2,7 +2,7 @@
 // server-only: 클라이언트 컴포넌트에서 import하면 빌드가 실패한다.
 import "server-only";
 import { createClient, type Client } from "@libsql/client";
-import { SCHEMA_STATEMENTS, SEED_STATEMENTS } from "./schema";
+import { ADDED_COLUMNS, SCHEMA_STATEMENTS, SEED_STATEMENTS } from "./schema";
 
 let client: Client | null = null;
 let schemaReady: Promise<void> | null = null;
@@ -31,7 +31,24 @@ function createDbClient(): Client {
 
 async function migrate(db: Client): Promise<void> {
   // 표 만들기와 초기 카탈로그(시드)는 모두 "없을 때만" 실행되므로 여러 번 돌려도 안전하다.
-  await db.batch([...SCHEMA_STATEMENTS, ...SEED_STATEMENTS], "write");
+  await db.batch(SCHEMA_STATEMENTS, "write");
+  await addMissingColumns(db);
+  await db.batch(SEED_STATEMENTS, "write");
+}
+
+/** 나중에 더한 칸이 배포된 DB에 없으면 더한다. 있으면 아무것도 하지 않는다. */
+async function addMissingColumns(db: Client): Promise<void> {
+  const tables = [...new Set(ADDED_COLUMNS.map((added) => added.table))];
+  for (const table of tables) {
+    const info = await db.execute(`PRAGMA table_info(${table})`);
+    const existing = new Set(info.rows.map((row) => String(row.name)));
+    const missing = ADDED_COLUMNS.filter((added) => added.table === table && !existing.has(added.column));
+    if (missing.length === 0) continue;
+    await db.batch(
+      missing.map((added) => `ALTER TABLE ${added.table} ADD COLUMN ${added.column} ${added.definition}`),
+      "write",
+    );
+  }
 }
 
 function ensureSchema(db: Client): Promise<void> {

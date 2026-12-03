@@ -10,6 +10,7 @@ import {
   toKoreanDate,
   type CommonItem,
   type ItemValues,
+  type OtherContent,
   type OwnerRecord,
   type PublicRecord,
   type WritingType,
@@ -41,13 +42,14 @@ export async function createRecord(record: NewRecord): Promise<string> {
                 id, category_id, topic_id, writing_type,
                 expectation_duration, expectation_cost, expectation_difficulty,
                 reality_duration, reality_cost, reality_difficulty,
-                retry_advice, is_public, is_hidden, password_hash,
+                retry_advice, other_title, expectation_text, reality_text,
+                is_public, is_hidden, password_hash,
                 created_at, expectation_updated_at, reality_added_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)`,
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)`,
         args: [
           id,
-          record.topic.categoryId,
-          record.topic.id,
+          record.categoryId,
+          record.topic?.id ?? null,
           record.writingType,
           expectation.duration ?? null,
           expectation.cost ?? null,
@@ -56,6 +58,9 @@ export async function createRecord(record: NewRecord): Promise<string> {
           reality?.cost ?? null,
           reality?.difficulty ?? null,
           record.retryAdvice,
+          record.other?.title ?? null,
+          record.other?.expectationText ?? null,
+          record.other?.realityText ?? null,
           passwordHash,
           now,
           now,
@@ -98,6 +103,16 @@ async function accessRecord(db: Client, id: string, password: string | null): Pr
     return { kind: "wrong-password" };
   }
   return { kind: "ok", row };
+}
+
+/** `기타` 기록(세부 주제 없음)의 서술형 내용. 세부 주제가 있는 기록이면 null. */
+function otherContent(row: Row): OtherContent | null {
+  if (row.topic_id) return null;
+  return {
+    title: row.other_title ? String(row.other_title) : "기타",
+    expectationText: row.expectation_text ? String(row.expectation_text) : "",
+    realityText: row.reality_added_at && row.reality_text ? String(row.reality_text) : null,
+  };
 }
 
 function topicItems(row: Row): CommonItem[] {
@@ -162,6 +177,7 @@ async function toOwnerRecord(db: Client, row: Row): Promise<OwnerRecord> {
     reality: realityAddedAt ? pick("reality") : null,
     retryAdvice: row.retry_advice ? String(row.retry_advice) : null,
     tags,
+    other: otherContent(row),
     isPublic: Number(row.is_public) === 1,
     isHidden: Number(row.is_hidden) === 1,
     createdAt: String(row.created_at),
@@ -206,18 +222,20 @@ export async function updateRecord(
   if (access.kind !== "ok") return access;
   const { row } = access;
 
-  const parsed = parseRecordPatch(body, { items: topicItems(row) });
+  const parsed = parseRecordPatch(body, { items: topicItems(row), isOther: !row.topic_id });
   if (!parsed.ok) return { kind: "invalid", errors: parsed.errors };
   const { patch } = parsed;
 
   const hasReality = row.reality_added_at !== null;
-  if (patch.expectation && (hasReality || patch.reality)) {
+  const changesExpectation = patch.expectation !== undefined || patch.expectationText !== undefined;
+  const addsReality = patch.reality !== undefined || patch.realityText !== undefined;
+  if (changesExpectation && (hasReality || addsReality)) {
     return { kind: "conflict", errors: [EXPECTATION_LOCKED] };
   }
-  if (patch.retryAdvice !== undefined && !hasReality && !patch.reality) {
+  if (patch.retryAdvice !== undefined && !hasReality && !addsReality) {
     return { kind: "conflict", errors: ["다시 한다면?은 현실을 추가할 때 함께 남길 수 있습니다."] };
   }
-  if (patch.isPublic && !hasReality && !patch.reality) {
+  if (patch.isPublic && !hasReality && !addsReality) {
     return { kind: "conflict", errors: ["현실을 추가한 뒤에 공개할 수 있습니다. 진행 중 기록은 본인만 볼 수 있습니다."] };
   }
 
@@ -231,6 +249,19 @@ export async function updateRecord(
               expectation_updated_at = ?
             WHERE id = ? AND reality_added_at IS NULL`,
       args: [values.duration ?? null, values.cost ?? null, values.difficulty ?? null, now, id],
+    });
+  }
+  if (patch.expectationText !== undefined) {
+    statements.push({
+      sql: `UPDATE records SET expectation_text = ?, expectation_updated_at = ?
+            WHERE id = ? AND reality_added_at IS NULL`,
+      args: [patch.expectationText, now, id],
+    });
+  }
+  if (patch.realityText !== undefined) {
+    statements.push({
+      sql: "UPDATE records SET reality_text = ?, reality_added_at = COALESCE(reality_added_at, ?) WHERE id = ?",
+      args: [patch.realityText, now, id],
     });
   }
   if (patch.reality) {
@@ -255,7 +286,7 @@ export async function updateRecord(
     });
   }
   const results = await db.batch(statements, "write");
-  if (patch.expectation && results[0].rowsAffected === 0) {
+  if (changesExpectation && results[0].rowsAffected === 0) {
     return { kind: "conflict", errors: [EXPECTATION_LOCKED] };
   }
 
@@ -288,6 +319,7 @@ function toPublicRecord(row: Row, tags: RecordTag[]): PublicRecord {
     reality: pick("reality"),
     retryAdvice: row.retry_advice ? String(row.retry_advice) : null,
     tags,
+    other: otherContent(row),
     createdDate: toKoreanDate(String(row.created_at)),
     daysFromExpectationToReality:
       writingType === "pre-record" ? daysBetween(String(row.expectation_updated_at), realityAddedAt) : null,

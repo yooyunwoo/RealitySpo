@@ -1,0 +1,234 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setReportGenerator, type ReportInput } from "@/lib/report";
+import { getDb } from "@/lib/db";
+import { clearRecords } from "../support/db";
+import {
+  FIRST_TOPIC_ID,
+  OTHER_CATEGORY_ID,
+  createRecord,
+  createSuggestion,
+  flagRecord,
+  getAggregates,
+  getCatalog,
+  getPublicRecord,
+  getReports,
+  listPublicRecords,
+  openRecord,
+  otherBody,
+  retrospectiveBody,
+  updateRecord,
+} from "../support/api";
+
+const PASSWORD = "비밀1234";
+
+async function createOther(overrides: Record<string, unknown> = {}): Promise<string> {
+  const response = await createRecord(otherBody(overrides));
+  expect(response.status).toBe(201);
+  return (await response.json()).id;
+}
+
+async function open(id: string) {
+  const response = await openRecord(id, { password: PASSWORD });
+  expect(response.status).toBe(200);
+  return (await response.json()).record;
+}
+
+beforeEach(async () => {
+  await clearRecords();
+});
+
+afterEach(() => {
+  setReportGenerator(null);
+});
+
+describe("경험 카테고리", () => {
+  it("기획서의 경험 카테고리가 모두 있고, 세부 주제가 없는 카테고리도 카탈로그에 나온다", async () => {
+    const { categories } = await (await getCatalog()).json();
+    expect(categories.map((category: { name: string }) => category.name)).toEqual([
+      "학업·진로·직장",
+      "개발·디지털 만들기",
+      "주거·독립",
+      "여행·이동",
+      "취미·문화",
+      "생활·소비·재정",
+      "관계·커뮤니티",
+      "건강·운동·웰빙",
+      "행정·서비스 이용",
+    ]);
+    const housing = categories.find((category: { id: string }) => category.id === OTHER_CATEGORY_ID);
+    expect(housing.topics).toEqual([]);
+  });
+});
+
+describe("기타 기록 작성", () => {
+  it("세부 주제 없이 카테고리의 기타로 사전 예상과 현실을 글로 남긴다", async () => {
+    const id = await createOther();
+    const record = await open(id);
+    expect(record).toMatchObject({
+      category: { id: OTHER_CATEGORY_ID, name: "주거·독립" },
+      topic: null,
+      writingType: "retrospective",
+      expectation: {},
+      reality: {},
+      tags: [],
+      retryAdvice: "부동산 앱 알림부터 켜 두겠다.",
+      other: {
+        title: "첫 자취방 구하기",
+        expectationText: "2주면 마음에 드는 방을 찾을 줄 알았다.",
+        realityText: "6주 동안 방 12곳을 보고 나서야 계약했다.",
+      },
+      isPublic: false,
+    });
+  });
+
+  it("세부 주제가 있는 카테고리에서도 기타를 고를 수 있다", async () => {
+    const id = await createOther({ categoryId: "dev-digital", title: "첫 크롬 확장 프로그램 만들기" });
+    expect(await open(id)).toMatchObject({ category: { id: "dev-digital" }, topic: null });
+  });
+
+  it("세부 주제가 있는 기록은 other가 null이다", async () => {
+    const { id } = await (await createRecord(retrospectiveBody())).json();
+    expect((await open(id)).other).toBeNull();
+  });
+
+  it("경험 이름, 사전 예상 글, (회고 작성형의) 현실 글이 없으면 거부된다", async () => {
+    for (const missing of ["title", "expectationText", "realityText"]) {
+      const response = await createRecord(otherBody({ [missing]: "   " }));
+      expect(response.status).toBe(400);
+    }
+    expect((await createRecord(otherBody({ title: "가".repeat(61) }))).status).toBe(400);
+    expect((await createRecord(otherBody({ expectationText: "가".repeat(2001) }))).status).toBe(400);
+  });
+
+  it("기타 기록에는 공통 항목 값과 조건 태그를 넣을 수 없다", async () => {
+    const numbers = otherBody({ expectation: { duration: 3, cost: 0, difficulty: 2 } });
+    expect((await createRecord(numbers)).status).toBe(400);
+    expect((await createRecord(otherBody({ tagValueIds: ["major-no"] }))).status).toBe(400);
+  });
+
+  it("없는 카테고리는 거부된다", async () => {
+    expect((await createRecord(otherBody({ categoryId: "no-such-category" }))).status).toBe(400);
+    expect((await createRecord(otherBody({ categoryId: undefined }))).status).toBe(400);
+  });
+});
+
+describe("기타 기록의 이어 쓰기", () => {
+  it("사전 기록형 기타는 사전 예상 글을 고치다가 현실 글을 추가하면 사전 예상이 잠긴다", async () => {
+    const id = await createOther({ writingType: "pre-record", realityText: undefined, retryAdvice: undefined });
+    expect((await open(id)).reality).toBeNull();
+
+    const edited = await updateRecord(id, { password: PASSWORD, expectationText: "3주면 될 것 같다." });
+    expect(edited.status).toBe(200);
+    expect((await edited.json()).record.other.expectationText).toBe("3주면 될 것 같다.");
+
+    // 진행 중에는 공개할 수 없다
+    expect((await updateRecord(id, { password: PASSWORD, isPublic: true })).status).toBe(409);
+
+    const added = await updateRecord(id, {
+      password: PASSWORD,
+      realityText: "5주 걸렸다.",
+      retryAdvice: "보증금부터 정하겠다.",
+    });
+    expect(added.status).toBe(200);
+    const record = (await added.json()).record;
+    expect(record.other).toEqual({ title: "첫 자취방 구하기", expectationText: "3주면 될 것 같다.", realityText: "5주 걸렸다." });
+    expect(record.realityAddedAt).not.toBeNull();
+
+    expect((await updateRecord(id, { password: PASSWORD, expectationText: "다시 고침" })).status).toBe(409);
+    expect((await updateRecord(id, { password: PASSWORD, realityText: "6주 걸렸다." })).status).toBe(200);
+  });
+
+  it("사전 기록형 기타는 작성할 때 현실 글을 넣을 수 없다", async () => {
+    expect((await createRecord(otherBody({ writingType: "pre-record", retryAdvice: undefined }))).status).toBe(400);
+  });
+
+  it("기타 기록은 공통 항목 값으로, 세부 주제 기록은 글로 고칠 수 없다", async () => {
+    const other = await createOther();
+    expect((await updateRecord(other, { password: PASSWORD, reality: { duration: 3, cost: 0, difficulty: 2 } })).status).toBe(400);
+
+    const { id: topic } = await (await createRecord(retrospectiveBody())).json();
+    expect((await updateRecord(topic, { password: PASSWORD, realityText: "글" })).status).toBe(400);
+  });
+
+  it("경험 이름과 카테고리는 작성한 뒤 바꿀 수 없다", async () => {
+    const id = await createOther();
+    expect((await updateRecord(id, { password: PASSWORD, title: "새 이름" })).status).toBe(400);
+    expect((await updateRecord(id, { password: PASSWORD, categoryId: "travel-transport" })).status).toBe(400);
+  });
+});
+
+describe("기타 기록의 공개", () => {
+  it("공개 규칙은 다른 경험 기록과 같다: 공개하면 비밀번호 없이 고유 주소로 보고 신고할 수 있다", async () => {
+    const id = await createOther();
+    expect((await getPublicRecord(id)).status).toBe(403);
+
+    expect((await updateRecord(id, { password: PASSWORD, isPublic: true })).status).toBe(200);
+    const response = await getPublicRecord(id);
+    expect(response.status).toBe(200);
+    const { record } = await response.json();
+    expect(record).toMatchObject({ topic: null, other: { title: "첫 자취방 구하기" }, tags: [] });
+    expect(record).not.toHaveProperty("password");
+
+    expect((await flagRecord(id, { reason: "spam" })).status).toBe(201);
+  });
+
+  it("공개한 기타 기록은 집계와 현실 리포트에 들어가지 않는다", async () => {
+    const calls: ReportInput[] = [];
+    setReportGenerator(async (input) => {
+      calls.push(input);
+      return "리포트";
+    });
+    for (let i = 0; i < 3; i += 1) {
+      const id = await createOther({ categoryId: "dev-digital" });
+      await updateRecord(id, { password: PASSWORD, isPublic: true });
+    }
+
+    const aggregates = await (await getAggregates({ topicId: FIRST_TOPIC_ID })).json();
+    expect(aggregates.byWritingType.retrospective.count).toBe(0);
+    const reports = await (await getReports({ topicId: FIRST_TOPIC_ID })).json();
+    expect(reports.byWritingType.retrospective).toEqual({ status: "insufficient" });
+    expect(calls).toEqual([]);
+
+    // 세부 주제 기준 공개 기록 목록에도 나오지 않는다
+    const listed = await (await listPublicRecords({ topicId: FIRST_TOPIC_ID })).json();
+    expect(listed.records).toEqual([]);
+  });
+});
+
+describe("제안", () => {
+  async function suggestions() {
+    const db = await getDb();
+    const result = await db.execute("SELECT kind, content, status FROM suggestions ORDER BY id");
+    return result.rows.map((row) => ({ ...row }));
+  }
+
+  beforeEach(async () => {
+    const db = await getDb();
+    await db.execute("DELETE FROM suggestions");
+  });
+
+  it("로그인 없이 종류와 내용을 적어 제안을 접수한다", async () => {
+    expect((await createSuggestion({ kind: "topic", content: "  첫 자취방 구하기  " })).status).toBe(201);
+    expect((await createSuggestion({ kind: "category", content: "육아" })).status).toBe(201);
+    expect((await createSuggestion({ kind: "tag", content: "첫 바이브 코딩: 사용한 AI 도구" })).status).toBe(201);
+    expect(await suggestions()).toEqual([
+      { kind: "topic", content: "첫 자취방 구하기", status: "pending" },
+      { kind: "category", content: "육아", status: "pending" },
+      { kind: "tag", content: "첫 바이브 코딩: 사용한 AI 도구", status: "pending" },
+    ]);
+  });
+
+  it("종류가 없거나 모르는 종류, 빈 내용, 너무 긴 내용은 거부된다", async () => {
+    expect((await createSuggestion({ content: "육아" })).status).toBe(400);
+    expect((await createSuggestion({ kind: "item", content: "육아" })).status).toBe(400);
+    expect((await createSuggestion({ kind: "topic", content: "   " })).status).toBe(400);
+    expect((await createSuggestion({ kind: "topic", content: "가".repeat(1001) })).status).toBe(400);
+    expect(await suggestions()).toEqual([]);
+  });
+
+  it("제안만으로는 카탈로그가 바뀌지 않는다", async () => {
+    const before = await (await getCatalog()).json();
+    await createSuggestion({ kind: "category", content: "육아" });
+    expect(await (await getCatalog()).json()).toEqual(before);
+  });
+});

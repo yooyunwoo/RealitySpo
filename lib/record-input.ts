@@ -1,21 +1,28 @@
 // 새 경험 기록 요청을 검사한다. DB에 접근하지 않는 순수 함수다.
 import {
   COMMON_ITEM_INFO,
+  OTHER_TEXT_MAX_LENGTH,
+  OTHER_TITLE_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   RETRY_ADVICE_MAX_LENGTH,
   isWritingType,
   type ItemValues,
+  type OtherContent,
   type Topic,
   type WritingType,
 } from "./experience";
 
 /** 검사를 통과한 새 경험 기록 */
 export type NewRecord = {
-  topic: Topic;
+  categoryId: string;
+  /** `기타` 기록이면 null */
+  topic: Topic | null;
   writingType: WritingType;
   expectation: ItemValues;
   reality: ItemValues | null;
+  /** `기타` 기록의 서술형 내용. 세부 주제가 있으면 null */
+  other: OtherContent | null;
   retryAdvice: string | null;
   tagValueIds: string[];
   password: string;
@@ -73,10 +80,28 @@ function parseTags(raw: unknown, topic: Topic, errors: string[]): string[] {
   return [...chosen];
 }
 
-/** topic은 요청의 topicId로 찾은 세부 주제다 (없으면 null). */
-export function parseNewRecord(body: unknown, topic: Topic | null): ParseResult {
+/** 서술형 글을 검사한다. 앞뒤 공백을 지우고, 비어 있거나 너무 길면 errors에 넣는다. */
+function parseText(raw: unknown, label: string, max: number, errors: string[]): string {
+  if (typeof raw !== "string" || !raw.trim()) {
+    errors.push(`${label}을(를) 적어 주세요.`);
+    return "";
+  }
+  const text = raw.trim();
+  if (text.length > max) errors.push(`${label}은(는) ${max}자 이하로 적어 주세요.`);
+  return text;
+}
+
+const present = (value: unknown) => value !== undefined && value !== null;
+
+/**
+ * 무엇에 대한 기록인지: 요청의 topicId로 찾은 세부 주제, 또는 topicId 없이 categoryId로 찾은 카테고리의 `기타`.
+ * 찾지 못했으면 null.
+ */
+export type RecordTarget = { kind: "topic"; topic: Topic } | { kind: "other"; categoryId: string } | null;
+
+export function parseNewRecord(body: unknown, target: RecordTarget): ParseResult {
   if (!isPlainObject(body)) return { ok: false, errors: ["요청 형식이 올바르지 않습니다."] };
-  if (!topic) return { ok: false, errors: ["세부 주제를 골라 주세요."] };
+  if (!target) return { ok: false, errors: ["세부 주제를 고르거나, 목록에 없으면 카테고리의 기타를 골라 주세요."] };
 
   const errors: string[] = [];
 
@@ -85,14 +110,38 @@ export function parseNewRecord(body: unknown, topic: Topic | null): ParseResult 
     return { ok: false, errors: ["작성 유형(사전 기록형 또는 회고 작성형)을 골라 주세요."] };
   }
 
-  const expectation = parseItemValues(body.expectation, topic, "사전 예상", errors);
-
+  let expectation: ItemValues = {};
   let reality: ItemValues | null = null;
-  const hasReality = body.reality !== undefined && body.reality !== null;
-  if (writingType === "retrospective") {
-    reality = parseItemValues(body.reality, topic, "현실", errors);
-  } else if (hasReality) {
-    errors.push("사전 기록형은 경험을 마친 뒤에 현실을 추가합니다.");
+  let other: OtherContent | null = null;
+  let tagValueIds: string[] = [];
+
+  if (target.kind === "topic") {
+    const { topic } = target;
+    expectation = parseItemValues(body.expectation, topic, "사전 예상", errors);
+    if (writingType === "retrospective") {
+      reality = parseItemValues(body.reality, topic, "현실", errors);
+    } else if (present(body.reality)) {
+      errors.push("사전 기록형은 경험을 마친 뒤에 현실을 추가합니다.");
+    }
+    tagValueIds = parseTags(body.tagValueIds, topic, errors);
+  } else {
+    // `기타`: 공통 항목과 조건 태그 없이, 경험 이름과 사전 예상·현실을 글로 받는다.
+    if (present(body.expectation) || present(body.reality)) {
+      errors.push("기타 기록은 사전 예상과 현실을 글로 적습니다.");
+    }
+    if (Array.isArray(body.tagValueIds) ? body.tagValueIds.length > 0 : present(body.tagValueIds)) {
+      errors.push("기타 기록에는 조건 태그가 없습니다.");
+    }
+    const title = parseText(body.title, "어떤 경험인지", OTHER_TITLE_MAX_LENGTH, errors);
+    const expectationText = parseText(body.expectationText, "사전 예상", OTHER_TEXT_MAX_LENGTH, errors);
+    let realityText: string | null = null;
+    if (writingType === "retrospective") {
+      realityText = parseText(body.realityText, "현실", OTHER_TEXT_MAX_LENGTH, errors);
+      reality = {};
+    } else if (present(body.realityText)) {
+      errors.push("사전 기록형은 경험을 마친 뒤에 현실을 추가합니다.");
+    }
+    other = { title, expectationText, realityText };
   }
 
   let retryAdvice: string | null = null;
@@ -105,8 +154,6 @@ export function parseNewRecord(body: unknown, topic: Topic | null): ParseResult 
     }
   }
 
-  const tagValueIds = parseTags(body.tagValueIds, topic, errors);
-
   const password = body.password;
   if (typeof password !== "string" || password.length < PASSWORD_MIN_LENGTH) {
     errors.push(`기록 비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상이어야 합니다.`);
@@ -118,10 +165,12 @@ export function parseNewRecord(body: unknown, topic: Topic | null): ParseResult 
   return {
     ok: true,
     record: {
-      topic,
+      categoryId: target.kind === "topic" ? target.topic.categoryId : target.categoryId,
+      topic: target.kind === "topic" ? target.topic : null,
       writingType,
       expectation,
       reality,
+      other,
       retryAdvice,
       tagValueIds,
       password: password as string,
@@ -148,6 +197,9 @@ function parseRetryAdvice(raw: unknown, errors: string[]): string | null | undef
 export type RecordPatch = {
   expectation?: ItemValues;
   reality?: ItemValues;
+  /** `기타` 기록의 서술형 사전 예상·현실 */
+  expectationText?: string;
+  realityText?: string;
   /** null이면 지운다 */
   retryAdvice?: string | null;
   /** 공개 여부. 공개는 현실이 있을 때만 할 수 있다. */
@@ -156,23 +208,44 @@ export type RecordPatch = {
 
 export type PatchParseResult = { ok: true; patch: RecordPatch } | { ok: false; errors: string[] };
 
-const UNCHANGEABLE_FIELDS = ["writingType", "topicId", "tagValueIds"] as const;
+const UNCHANGEABLE_FIELDS = ["writingType", "categoryId", "topicId", "tagValueIds", "title"] as const;
 
-/** items는 그 경험 기록의 세부 주제가 쓰는 공통 항목이다. 잠금 규칙은 기록 상태를 아는 쪽에서 따진다. */
-export function parseRecordPatch(body: unknown, topic: Pick<Topic, "items">): PatchParseResult {
+/**
+ * shape.items는 그 경험 기록의 세부 주제가 쓰는 공통 항목, shape.isOther는 `기타` 기록인지다.
+ * 잠금 규칙은 기록 상태를 아는 쪽에서 따진다.
+ */
+export function parseRecordPatch(
+  body: unknown,
+  shape: { items: Topic["items"]; isOther: boolean },
+): PatchParseResult {
   if (!isPlainObject(body)) return { ok: false, errors: ["요청 형식이 올바르지 않습니다."] };
 
   if (UNCHANGEABLE_FIELDS.some((field) => body[field] !== undefined)) {
-    return { ok: false, errors: ["작성 유형, 세부 주제, 조건 태그는 작성한 뒤 바꿀 수 없습니다."] };
+    return { ok: false, errors: ["작성 유형, 세부 주제, 조건 태그, 경험 이름은 작성한 뒤 바꿀 수 없습니다."] };
   }
 
   const errors: string[] = [];
   const patch: RecordPatch = {};
-  if (body.expectation !== undefined) {
-    patch.expectation = parseItemValues(body.expectation, topic, "사전 예상", errors);
-  }
-  if (body.reality !== undefined) {
-    patch.reality = parseItemValues(body.reality, topic, "현실", errors);
+  if (shape.isOther) {
+    if (body.expectation !== undefined || body.reality !== undefined) {
+      return { ok: false, errors: ["기타 기록은 사전 예상과 현실을 글로 적습니다."] };
+    }
+    if (body.expectationText !== undefined) {
+      patch.expectationText = parseText(body.expectationText, "사전 예상", OTHER_TEXT_MAX_LENGTH, errors);
+    }
+    if (body.realityText !== undefined) {
+      patch.realityText = parseText(body.realityText, "현실", OTHER_TEXT_MAX_LENGTH, errors);
+    }
+  } else {
+    if (body.expectationText !== undefined || body.realityText !== undefined) {
+      return { ok: false, errors: ["세부 주제가 있는 기록은 사전 예상과 현실을 공통 항목 값으로 적습니다."] };
+    }
+    if (body.expectation !== undefined) {
+      patch.expectation = parseItemValues(body.expectation, shape, "사전 예상", errors);
+    }
+    if (body.reality !== undefined) {
+      patch.reality = parseItemValues(body.reality, shape, "현실", errors);
+    }
   }
   if (body.retryAdvice !== undefined) {
     const advice = parseRetryAdvice(body.retryAdvice, errors);

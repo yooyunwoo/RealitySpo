@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { PublicRecordView } from "@/app/components/record-parts";
-import { getCatalog } from "@/lib/catalog";
+import { getCatalog, withTopics } from "@/lib/catalog";
 import { WRITING_TYPES } from "@/lib/experience";
 import { PUBLIC_LIST_LIMIT, listPublicRecords } from "@/lib/records";
 import { aggregateConditions } from "@/lib/statistics";
@@ -21,7 +21,8 @@ function asList(value: string | string[] | undefined): string[] {
 
 async function FilteredRecords({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const categories = await getCatalog();
+  // 공개 기록은 세부 주제별로 본다. `기타` 기록은 집계 대상이 아니라 여기 나오지 않고, 고유 주소로만 볼 수 있다.
+  const categories = withTopics(await getCatalog());
   const topics = categories.flatMap((category) => category.topics);
 
   // 주소에 세부 주제가 없거나 없는 주제면 첫 세부 주제를 보여 준다.

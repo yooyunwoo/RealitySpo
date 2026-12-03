@@ -5,6 +5,8 @@ import { useMemo, useState } from "react";
 import { ItemInputs, toValues, type ItemDraft } from "@/app/components/item-inputs";
 import { rememberRecord } from "@/lib/recent-records";
 import {
+  OTHER_TEXT_MAX_LENGTH,
+  OTHER_TITLE_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   RETRY_ADVICE_MAX_LENGTH,
   WRITING_TYPES,
@@ -26,9 +28,15 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
+/** 세부 주제 선택 값: 세부 주제 id, 또는 카테고리의 `기타`이면 "other:카테고리 id" */
+const OTHER_PREFIX = "other:";
+
 export function RecordForm({ categories }: { categories: Category[] }) {
   const topics = useMemo(() => categories.flatMap((category) => category.topics), [categories]);
-  const [topicId, setTopicId] = useState(topics[0]?.id ?? "");
+  const [topicId, setTopicId] = useState(topics[0]?.id ?? (categories[0] ? `${OTHER_PREFIX}${categories[0].id}` : ""));
+  const [otherTitle, setOtherTitle] = useState("");
+  const [expectationText, setExpectationText] = useState("");
+  const [realityText, setRealityText] = useState("");
   const [writingType, setWritingType] = useState<WritingType>("pre-record");
   const [expectation, setExpectation] = useState<ItemDraft>({});
   const [reality, setReality] = useState<ItemDraft>({});
@@ -41,13 +49,42 @@ export function RecordForm({ categories }: { categories: Category[] }) {
   const [createdId, setCreatedId] = useState<string | null>(null);
 
   const topic: Topic | undefined = topics.find((candidate) => candidate.id === topicId);
+  const otherCategory = topicId.startsWith(OTHER_PREFIX)
+    ? categories.find((category) => category.id === topicId.slice(OTHER_PREFIX.length))
+    : undefined;
 
   if (createdId) return <Created id={createdId} />;
-  if (!topic) return <p className="text-muted">아직 기록할 수 있는 세부 주제가 없습니다.</p>;
+  if (!topic && !otherCategory) return <p className="text-muted">아직 기록할 수 있는 경험 카테고리가 없습니다.</p>;
+
+  /** 섹션 번호: 조건 태그 섹션(2)은 세부 주제가 있을 때만 있다. n은 조건 태그 섹션이 없을 때의 번호. */
+  const step = (n: number) => (topic ? n + 1 : n);
+
+  function requestBody() {
+    const retrospective = writingType === "retrospective";
+    if (topic) {
+      return {
+        topicId: topic.id,
+        writingType,
+        expectation: toValues(expectation, topic.items),
+        reality: retrospective ? toValues(reality, topic.items) : undefined,
+        retryAdvice: retrospective ? retryAdvice : undefined,
+        tagValueIds: Object.values(tags),
+        password,
+      };
+    }
+    return {
+      categoryId: otherCategory?.id,
+      writingType,
+      title: otherTitle,
+      expectationText,
+      realityText: retrospective ? realityText : undefined,
+      retryAdvice: retrospective ? retryAdvice : undefined,
+      password,
+    };
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!topic) return;
     if (password !== passwordConfirm) {
       setErrors(["기록 비밀번호 확인이 일치하지 않습니다."]);
       return;
@@ -58,21 +95,13 @@ export function RecordForm({ categories }: { categories: Category[] }) {
       const response = await fetch("/api/records", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          topicId: topic.id,
-          writingType,
-          expectation: toValues(expectation, topic.items),
-          reality: writingType === "retrospective" ? toValues(reality, topic.items) : undefined,
-          retryAdvice: writingType === "retrospective" ? retryAdvice : undefined,
-          tagValueIds: Object.values(tags),
-          password,
-        }),
+        body: JSON.stringify(requestBody()),
       });
       const payload = await response.json().catch(() => ({}));
       if (response.ok) {
         rememberRecord({
           id: payload.id,
-          topicName: topic.name,
+          topicName: topic?.name ?? otherTitle.trim(),
           writingType,
           createdAt: new Date().toISOString(),
         });
@@ -108,10 +137,39 @@ export function RecordForm({ categories }: { categories: Category[] }) {
                     {candidate.name}
                   </option>
                 ))}
+                <option value={`${OTHER_PREFIX}${category.id}`}>{category.name} › 기타 (목록에 없는 경험)</option>
               </optgroup>
             ))}
           </select>
+          <span className="mt-1 block text-xs text-muted">
+            목록에 없으면 카테고리의 기타로 쓰거나{" "}
+            <Link href="/suggest" className="underline underline-offset-2 hover:text-ink">
+              새 주제를 제안
+            </Link>
+            해 주세요.
+          </span>
         </label>
+
+        {otherCategory && (
+          <div className="space-y-2">
+            <p className="rounded-lg bg-paper px-3 py-2 text-sm text-muted">
+              기타 기록은 세부 주제가 없어서 공통 항목(기간·비용·난이도)과 조건 태그 없이 글로 남기며, 집계와 현실 리포트에는
+              들어가지 않습니다. 고유 주소와 공개 규칙은 다른 기록과 같습니다.
+            </p>
+            <label className="block">
+              <span className="text-sm font-medium">어떤 경험인가요?</span>
+              <input
+                value={otherTitle}
+                onChange={(event) => setOtherTitle(event.target.value)}
+                maxLength={OTHER_TITLE_MAX_LENGTH}
+                required
+                placeholder="예: 첫 자취방 구하기"
+                className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2"
+              />
+              <span className="mt-1 block text-xs text-muted">작성한 뒤에는 바꿀 수 없습니다.</span>
+            </label>
+          </div>
+        )}
 
         <fieldset>
           <legend className="text-sm font-medium">작성 유형</legend>
@@ -140,6 +198,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
         </fieldset>
       </Section>
 
+      {topic && (
       <Section title="2. 나의 조건" hint="비슷한 조건의 경험끼리 비교하는 데 쓰입니다. 그룹마다 하나씩 골라 주세요.">
         {topic.tagGroups.map((group) => (
           <fieldset key={group.id}>
@@ -168,21 +227,35 @@ export function RecordForm({ categories }: { categories: Category[] }) {
           </fieldset>
         ))}
       </Section>
+      )}
 
       <Section
-        title="3. 사전 예상"
+        title={`${step(2)}. 사전 예상`}
         hint={
           writingType === "pre-record"
-            ? "경험하기 전, 지금 예상하는 값을 적어 주세요. 현실을 추가하면 사전 예상은 더 이상 고칠 수 없습니다."
-            : "경험하기 전에 예상했던 값을 떠올려 적어 주세요."
+            ? "경험하기 전, 지금 예상하는 것을 적어 주세요. 현실을 추가하면 사전 예상은 더 이상 고칠 수 없습니다."
+            : "경험하기 전에 예상했던 것을 떠올려 적어 주세요."
         }
       >
-        <ItemInputs name="expectation" items={topic.items} draft={expectation} onChange={setExpectation} tone="expect" />
+        {topic ? (
+          <ItemInputs name="expectation" items={topic.items} draft={expectation} onChange={setExpectation} tone="expect" />
+        ) : (
+          <TextArea
+            label="예상했던 것"
+            hint="기간, 비용, 난이도 등 무엇이든 자유롭게"
+            value={expectationText}
+            onChange={setExpectationText}
+          />
+        )}
       </Section>
 
       {writingType === "retrospective" && (
-        <Section title="4. 현실" hint="경험을 마친 뒤 실제로 어땠는지 적어 주세요.">
-          <ItemInputs name="reality" items={topic.items} draft={reality} onChange={setReality} tone="accent" />
+        <Section title={`${step(3)}. 현실`} hint="경험을 마친 뒤 실제로 어땠는지 적어 주세요.">
+          {topic ? (
+            <ItemInputs name="reality" items={topic.items} draft={reality} onChange={setReality} tone="accent" />
+          ) : (
+            <TextArea label="실제로 겪은 것" value={realityText} onChange={setRealityText} />
+          )}
           <label className="block">
             <span className="text-sm font-medium">다시 한다면?</span>
             <span className="block text-xs text-muted">같은 경험을 할 다음 사람에게 남기는 조언 (선택)</span>
@@ -198,7 +271,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
       )}
 
       <Section
-        title={writingType === "retrospective" ? "5. 기록 비밀번호" : "4. 기록 비밀번호"}
+        title={`${step(writingType === "retrospective" ? 4 : 3)}. 기록 비밀번호`}
         hint="이 기록을 다시 열고 고칠 때 필요합니다."
       >
         <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm text-accent">
@@ -247,6 +320,33 @@ export function RecordForm({ categories }: { categories: Category[] }) {
         {submitting ? "저장하는 중…" : "비공개로 저장하기"}
       </button>
     </form>
+  );
+}
+
+function TextArea({
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="block">
+      <span className="text-sm font-medium">{label}</span>
+      {hint && <span className="block text-xs text-muted">{hint}</span>}
+      <textarea
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        maxLength={OTHER_TEXT_MAX_LENGTH}
+        required
+        rows={4}
+        className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2"
+      />
+    </label>
   );
 }
 

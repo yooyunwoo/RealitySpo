@@ -1,17 +1,16 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { getCatalog } from "@/lib/catalog";
+import { getCatalog, withTopics } from "@/lib/catalog";
 import { OpenRecordForm } from "./open-record-form";
 import { RecentRecords } from "./recent-records";
 
 async function TopicList() {
   await connection();
-  const categories = await getCatalog();
-  if (categories.length === 0) {
-    return <p className="text-sm text-muted">아직 등록된 세부 주제가 없습니다.</p>;
-  }
+  const categories = withTopics(await getCatalog());
   return (
+    <div className="space-y-4">
+    {categories.length === 0 && <p className="text-sm text-muted">아직 등록된 세부 주제가 없습니다.</p>}
     <ul className="space-y-4">
       {categories.map((category) => (
         <li key={category.id}>
@@ -26,6 +25,13 @@ async function TopicList() {
         </li>
       ))}
     </ul>
+    <p className="border-t border-line pt-4 text-sm text-muted">
+      목록에 없는 경험은 카테고리의 <strong className="text-ink">기타</strong>로 기록할 수 있습니다.{" "}
+      <Link href="/suggest" className="underline underline-offset-2 hover:text-ink">
+        새 카테고리·주제·조건 태그 제안하기
+      </Link>
+    </p>
+    </div>
   );
 }
 

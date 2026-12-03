@@ -41,6 +41,9 @@ export const SCHEMA_STATEMENTS: InStatement[] = [
     reality_cost INTEGER,
     reality_difficulty INTEGER,
     retry_advice TEXT,
+    other_title TEXT,
+    expectation_text TEXT,
+    reality_text TEXT,
     is_public INTEGER NOT NULL DEFAULT 0,
     is_hidden INTEGER NOT NULL DEFAULT 0,
     password_hash TEXT NOT NULL,
@@ -64,6 +67,26 @@ export const SCHEMA_STATEMENTS: InStatement[] = [
     created_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS flags_status ON flags (status, created_at)`,
+  // 제안: 목록에 없는 경험 카테고리·세부 주제·조건 태그를 추가해 달라는 요청. 운영자가 받아들여야 목록에 추가된다.
+  `CREATE TABLE IF NOT EXISTS suggestions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('category', 'topic', 'tag')),
+    content TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS suggestions_status ON suggestions (status, created_at)`,
+];
+
+/**
+ * 이미 만들어진 표에 나중에 더한 칸. CREATE TABLE IF NOT EXISTS는 있는 표를 바꾸지 않으므로,
+ * 배포된 DB에 칸이 없으면 ALTER TABLE로 더한다.
+ */
+export const ADDED_COLUMNS: { table: string; column: string; definition: string }[] = [
+  // `기타` 기록 (#8): 경험 이름과 서술형 사전 예상·현실
+  { table: "records", column: "other_title", definition: "TEXT" },
+  { table: "records", column: "expectation_text", definition: "TEXT" },
+  { table: "records", column: "reality_text", definition: "TEXT" },
 ];
 
 type Seed = {
@@ -142,4 +165,22 @@ function seedStatements(seed: Seed): InStatement[] {
   return statements;
 }
 
-export const SEED_STATEMENTS: InStatement[] = seedStatements(FIRST_TOPIC);
+/** 기획서의 나머지 경험 카테고리. 세부 주제는 아직 없어서 `기타`로만 기록할 수 있다. */
+const CATEGORIES_WITHOUT_TOPICS: Seed["category"][] = [
+  { id: "study-career-work", name: "학업·진로·직장", sortOrder: 10 },
+  { id: "housing-independence", name: "주거·독립", sortOrder: 30 },
+  { id: "travel-transport", name: "여행·이동", sortOrder: 40 },
+  { id: "hobby-culture", name: "취미·문화", sortOrder: 50 },
+  { id: "living-spending-finance", name: "생활·소비·재정", sortOrder: 60 },
+  { id: "relationships-community", name: "관계·커뮤니티", sortOrder: 70 },
+  { id: "health-fitness-wellbeing", name: "건강·운동·웰빙", sortOrder: 80 },
+  { id: "admin-services", name: "행정·서비스 이용", sortOrder: 90 },
+];
+
+export const SEED_STATEMENTS: InStatement[] = [
+  ...seedStatements(FIRST_TOPIC),
+  ...CATEGORIES_WITHOUT_TOPICS.map((category) => ({
+    sql: "INSERT OR IGNORE INTO categories (id, name, sort_order) VALUES (?, ?, ?)",
+    args: [category.id, category.name, category.sortOrder],
+  })),
+];

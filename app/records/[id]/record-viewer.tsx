@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ItemInputs, toDraft, toValues, type ItemDraft } from "@/app/components/item-inputs";
-import { ComparisonTable, PublicRecordView, TagChips } from "@/app/components/record-parts";
+import { OtherChip, PublicRecordView, RecordComparison, TagChips } from "@/app/components/record-parts";
 import {
+  OTHER_TEXT_MAX_LENGTH,
   RETRY_ADVICE_MAX_LENGTH,
   WRITING_TYPE_INFO,
   formatDate,
+  recordTitle,
   type OwnerRecord,
   type PublicRecord,
 } from "@/lib/experience";
@@ -44,7 +46,7 @@ export function RecordViewer({ id, publicRecord }: { id: string; publicRecord: P
         setRecord(opened);
         rememberRecord({
           id: opened.id,
-          topicName: opened.topic?.name ?? "기타",
+          topicName: recordTitle(opened),
           writingType: opened.writingType,
           createdAt: opened.createdAt,
         });
@@ -153,7 +155,6 @@ function RecordDetail({
 }) {
   const [mode, setMode] = useState<EditMode>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const items = record.topic?.items ?? [];
   const inProgress = !record.reality;
 
   function saved(updated: OwnerRecord, message: string) {
@@ -166,11 +167,12 @@ function RecordDetail({
     <article className="space-y-6">
       <header className="space-y-3">
         <p className="text-sm text-muted">{record.category.name}</p>
-        <h1 className="text-2xl font-bold">{record.topic?.name ?? "기타"}</h1>
+        <h1 className="text-2xl font-bold">{recordTitle(record)}</h1>
         <div className="flex flex-wrap gap-2 text-sm">
           <span className="rounded-full bg-ink px-3 py-1 text-paper">{WRITING_TYPE_INFO[record.writingType].label}</span>
           <span className="rounded-full border border-line px-3 py-1">{record.isPublic ? "공개" : "비공개"}</span>
           {inProgress && <span className="rounded-full bg-expect-soft px-3 py-1 text-expect">진행 중</span>}
+          {record.other && <OtherChip />}
           <TagChips tags={record.tags} />
         </div>
         <p className="text-xs text-muted">
@@ -187,7 +189,7 @@ function RecordDetail({
         </p>
       )}
 
-      <ComparisonTable items={items} expectation={record.expectation} reality={record.reality} />
+      <RecordComparison record={record} />
 
       {inProgress && (
         <p className="rounded-lg bg-expect-soft px-4 py-3 text-sm text-expect">
@@ -355,6 +357,23 @@ function EditorShell({
   );
 }
 
+/** `기타` 기록의 서술형 사전 예상·현실 입력 */
+function OtherTextInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="block">
+      <span className="text-sm font-medium">{label}</span>
+      <textarea
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        maxLength={OTHER_TEXT_MAX_LENGTH}
+        required
+        rows={4}
+        className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2"
+      />
+    </label>
+  );
+}
+
 type EditorProps = {
   record: OwnerRecord;
   password: string;
@@ -365,12 +384,14 @@ type EditorProps = {
 function ExpectationEditor({ record, password, onCancel, onSaved }: EditorProps) {
   const items = record.topic?.items ?? [];
   const [draft, setDraft] = useState<ItemDraft>(() => toDraft(record.expectation));
+  const [text, setText] = useState(record.other?.expectationText ?? "");
   const [errors, setErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
   async function submit() {
     setSaving(true);
-    const result = await patchRecord(record.id, { password, expectation: toValues(draft, items) });
+    const change = record.other ? { expectationText: text } : { expectation: toValues(draft, items) };
+    const result = await patchRecord(record.id, { password, ...change });
     setSaving(false);
     if (result.ok) onSaved(result.record);
     else setErrors(result.errors);
@@ -386,7 +407,11 @@ function ExpectationEditor({ record, password, onCancel, onSaved }: EditorProps)
       onSubmit={submit}
       onCancel={onCancel}
     >
-      <ItemInputs name="edit-expectation" items={items} draft={draft} onChange={setDraft} tone="expect" />
+      {record.other ? (
+        <OtherTextInput label="예상했던 것" value={text} onChange={setText} />
+      ) : (
+        <ItemInputs name="edit-expectation" items={items} draft={draft} onChange={setDraft} tone="expect" />
+      )}
     </EditorShell>
   );
 }
@@ -395,6 +420,7 @@ function RealityEditor({ record, password, onCancel, onSaved }: EditorProps) {
   const items = record.topic?.items ?? [];
   const adding = !record.reality;
   const [draft, setDraft] = useState<ItemDraft>(() => toDraft(record.reality));
+  const [text, setText] = useState(record.other?.realityText ?? "");
   const [retryAdvice, setRetryAdvice] = useState(record.retryAdvice ?? "");
   const [lockConfirmed, setLockConfirmed] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -404,7 +430,7 @@ function RealityEditor({ record, password, onCancel, onSaved }: EditorProps) {
     setSaving(true);
     const result = await patchRecord(record.id, {
       password,
-      reality: toValues(draft, items),
+      ...(record.other ? { realityText: text } : { reality: toValues(draft, items) }),
       retryAdvice: retryAdvice.trim() ? retryAdvice : null,
     });
     setSaving(false);
@@ -422,7 +448,11 @@ function RealityEditor({ record, password, onCancel, onSaved }: EditorProps) {
       onSubmit={submit}
       onCancel={onCancel}
     >
-      <ItemInputs name="edit-reality" items={items} draft={draft} onChange={setDraft} tone="accent" />
+      {record.other ? (
+        <OtherTextInput label="실제로 겪은 것" value={text} onChange={setText} />
+      ) : (
+        <ItemInputs name="edit-reality" items={items} draft={draft} onChange={setDraft} tone="accent" />
+      )}
       <label className="block">
         <span className="text-sm font-medium">다시 한다면?</span>
         <span className="block text-xs text-muted">같은 경험을 할 다음 사람에게 남기는 조언 (선택)</span>

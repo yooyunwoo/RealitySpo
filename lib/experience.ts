@@ -83,6 +83,21 @@ export type ItemValues = Partial<Record<CommonItem, number>>;
 export const PASSWORD_MIN_LENGTH = 4;
 export const PASSWORD_MAX_LENGTH = 100;
 export const RETRY_ADVICE_MAX_LENGTH = 2000;
+/** `기타` 기록: 경험 이름과 서술형 사전 예상·현실 */
+export const OTHER_TITLE_MAX_LENGTH = 60;
+export const OTHER_TEXT_MAX_LENGTH = 2000;
+
+/**
+ * `기타` 기록의 서술형 내용. 세부 주제가 없어 공통 항목·조건 태그가 없고, 집계와 현실 리포트에 들어가지 않는다.
+ * 세부 주제가 있는 기록이면 null이다.
+ */
+export type OtherContent = {
+  /** 경험 이름 (작성자가 적은 짧은 설명) */
+  title: string;
+  expectationText: string;
+  /** 현실을 추가하기 전에는 null */
+  realityText: string | null;
+};
 
 /** 카탈로그: 경험 카테고리 > 세부 주제 > 공통 항목과 조건 태그 */
 export type TagValue = { id: string; name: string };
@@ -108,6 +123,7 @@ export type PublicRecord = {
   reality: ItemValues;
   retryAdvice: string | null;
   tags: { groupId: string; groupName: string; valueId: string; valueName: string }[];
+  other: OtherContent | null;
   createdDate: string;
   /** 사전 기록형만: 사전 예상을 마지막으로 정한 날부터 현실을 추가한 날까지의 일수 */
   daysFromExpectationToReality: number | null;
@@ -134,6 +150,7 @@ export type OwnerRecord = {
   reality: ItemValues | null;
   retryAdvice: string | null;
   tags: { groupId: string; groupName: string; valueId: string; valueName: string }[];
+  other: OtherContent | null;
   isPublic: boolean;
   /** 운영자가 숨긴 기록인지. 숨긴 기록은 공개를 켜 두어도 공개 기록이 아니다. */
   isHidden: boolean;
@@ -155,4 +172,22 @@ export const FLAG_DETAIL_MAX_LENGTH = 500;
 
 export function isFlagReason(value: unknown): value is FlagReason {
   return FLAG_REASONS.some((reason) => reason.id === value);
+}
+
+/** 제안 종류 */
+export const SUGGESTION_KINDS = [
+  { id: "category", label: "경험 카테고리" },
+  { id: "topic", label: "세부 주제" },
+  { id: "tag", label: "조건 태그" },
+] as const;
+export type SuggestionKind = (typeof SUGGESTION_KINDS)[number]["id"];
+export const SUGGESTION_MAX_LENGTH = 1000;
+
+export function isSuggestionKind(value: unknown): value is SuggestionKind {
+  return SUGGESTION_KINDS.some((kind) => kind.id === value);
+}
+
+/** 기록 제목: 세부 주제 이름, `기타`이면 작성자가 적은 경험 이름 */
+export function recordTitle(record: { topic: { name: string } | null; other: OtherContent | null }): string {
+  return record.topic?.name ?? record.other?.title ?? "기타";
 }
