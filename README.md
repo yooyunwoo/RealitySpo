@@ -1,0 +1,125 @@
+# 현실스포 (RealitySpo)
+
+> 하기 전에는 몰랐고, 해보고 나서야 알게 된 것들. **당신이 겪은 현실이 누군가의 준비가 됩니다.**
+
+새로운 경험을 하기 전의 **사전 예상**과 경험 후의 **현실**을 하나의 경험 기록으로 남기고, 나와 같은 조건의 공개 기록을 모아 분포·중앙값과 서술형 **현실 리포트**로 보여 주는 웹앱입니다.
+
+- **배포 주소:** https://vibe-finalterm-202502080.vercel.app
+- **팀:** 바이브코딩 팀 프로젝트 4조 (유연우, 임도영)
+- **기획서:** [현실스포_서비스_기획서(유연우, 임도영).md](<./현실스포_서비스_기획서(유연우, 임도영).md>) · **용어집:** [GLOSSARY.md](./GLOSSARY.md)
+
+## 주요 기능
+
+| 기능 | 설명 |
+|---|---|
+| 경험 기록 작성 | 세부 주제를 고르고 기간(일)·비용(원)·난이도(1~5점)를 사전 예상과 현실로 기록합니다. 조건 태그(전공, 개발 경험 등)를 그룹마다 하나씩 고릅니다. |
+| 두 가지 작성 유형 | **사전 기록형**은 경험 전에 예상을 남기고 나중에 현실을 추가합니다. 현실을 추가하면 사전 예상은 잠겨 고칠 수 없습니다. **회고 작성형**은 경험 후 한 번에 씁니다. |
+| 로그인 없는 소유 | 계정이 없습니다. 기록마다 정하는 **기록 비밀번호**와 추측할 수 없는 **고유 주소**로 다시 열어 고치고, 공개 여부를 바꾸고, 삭제합니다. |
+| 공개 기록과 동일 조건 탐색 | 기록은 기본 비공개입니다. 공개한 기록은 작성자 표시 없이 보이며, 고른 조건 태그가 모두 같은 기록만 모아 볼 수 있습니다. |
+| 집계 | 같은 조건의 공개 기록을 작성 유형별로 모아 응답 수, 분포, 중앙값, 범위, 예상 대비 변화(사전 기록형만)를 보여 줍니다. 3건 미만이면 "표본 부족"만 표시합니다. |
+| 현실 리포트 | 숫자 집계만 OpenAI API에 넘겨 서술형 해설을 만듭니다. "다시 한다면?" 같은 자유 서술 글과 고유 주소는 넘기지 않습니다. |
+| 기타 기록과 제안 | 목록에 없는 경험은 카테고리의 `기타`로 경험 이름과 글을 남깁니다(집계 제외). 새 카테고리·세부 주제·조건 태그를 제안할 수 있습니다. |
+| 신고 | 부적절한 공개 기록을 신고할 수 있습니다. 신고만으로는 숨겨지지 않고, 운영자가 확인한 뒤 숨기거나 삭제합니다. |
+
+관리자 화면은 없습니다. 운영자는 Turso 대시보드에서 SQL로 신고·제안·기타 기록을 처리합니다. 방법은 [docs/operations.md](./docs/operations.md)에 있습니다.
+
+## 기술 스택
+
+- **Next.js 16** (App Router, Cache Components) · React 19 · TypeScript
+- **Tailwind CSS 4**
+- **Turso** (libSQL/SQLite) · `@libsql/client`
+- **OpenAI API** (현실 리포트, 서버에서만 호출)
+- **Vitest** (HTTP API 테스트) · ESLint
+- **Vercel** 배포 (`main`에 push하면 자동 배포)
+
+## 로컬에서 실행하기
+
+Node.js 20.9 이상이 필요합니다.
+
+```bash
+npm install
+```
+
+프로젝트 루트에 `.env.local`을 만들고 아래 환경변수를 넣습니다. 이 파일은 Git에 올리지 않습니다.
+
+```bash
+# 로컬 파일 DB로 시작할 때 (Turso 계정 없이)
+TURSO_DATABASE_URL=file:local.db
+TURSO_AUTH_TOKEN=
+OPENAI_API_KEY=sk-...   # 없으면 현실 리포트 자리에 실패 안내만 나옵니다
+```
+
+```bash
+npm run dev     # http://localhost:3000
+```
+
+표와 초기 카탈로그(경험 카테고리 9개, 첫 세부 주제 `첫 바이브 코딩 웹앱 프로젝트`)는 첫 접속 때 자동으로 만들어집니다. 따로 마이그레이션을 돌릴 필요가 없습니다.
+
+### 환경변수
+
+| 이름 | 필수 | 설명 |
+|---|---|---|
+| `TURSO_DATABASE_URL` | 예 | Turso DB 주소(`libsql://...`). 로컬은 `file:local.db` |
+| `TURSO_AUTH_TOKEN` | 원격 DB일 때 | Turso 인증 토큰 |
+| `OPENAI_API_KEY` | 리포트에 필요 | 현실 리포트 생성용. 서버에서만 쓰고 화면에 나오지 않습니다 |
+| `OPENAI_MODEL` | 아니요 | 리포트 모델. 기본 `gpt-4.1-mini` |
+| `MIN_SAMPLE_SIZE` | 아니요 | 최소 표본 수. 기본 3 |
+
+Vercel에는 같은 이름으로 Project Settings → Environment Variables에 넣습니다.
+
+## 테스트와 검사
+
+```bash
+npm run check   # lint + 타입 검사 + 테스트를 한 번에
+npm test        # 테스트만
+npm run build   # 프로덕션 빌드
+```
+
+테스트는 라우트 핸들러에 실제 요청과 같은 `Request`를 보내는 **HTTP API 테스트**입니다. 메모리 DB(`:memory:`)에서 돌아 실제 DB에 영향이 없습니다. OpenAI 호출만 받은 입력을 기록하는 가짜 생성기로 바꿔, "숫자 집계만 넘어가는지"를 검증합니다.
+
+## 폴더 구조
+
+```
+app/
+  page.tsx                  홈
+  records/new/              경험 기록 쓰기
+  records/[id]/             경험 기록 보기·작성자 관리·신고
+  records/                  공개 기록(세부 주제·조건 필터, 집계, 현실 리포트)
+  records/other/            기타 기록 목록
+  suggest/                  제안하기
+  api/                      HTTP API (아래 표)
+lib/
+  db.ts, schema.ts          Turso 접속, 표·시드, 칸 추가 마이그레이션
+  records.ts                경험 기록 저장·조회·수정·삭제, 공개 기록 조건
+  record-input.ts           요청 검사 (DB 없는 순수 함수)
+  aggregate.ts              집계 계산 (순수 함수)
+  statistics.ts             집계 대상 고르기 + 계산
+  report.ts                 현실 리포트 생성기(OpenAI), 프롬프트, 캐시
+  flags.ts, suggestions.ts  신고·제안 접수
+  experience.ts             공용 타입·상수 (클라이언트에서도 사용)
+tests/api/                  HTTP API 테스트
+docs/operations.md          운영 메모 (Turso 대시보드 SQL)
+```
+
+## HTTP API
+
+| 메서드 · 경로 | 설명 |
+|---|---|
+| `GET /api/catalog` | 경험 카테고리, 세부 주제, 공통 항목, 조건 태그 |
+| `POST /api/records` | 경험 기록 작성 → `{ id }` (고유 주소 식별자) |
+| `POST /api/records/[id]/open` | 기록 비밀번호로 열기 |
+| `GET /api/records/[id]` | 공개 기록 보기 (비공개면 403) |
+| `PATCH /api/records/[id]` | 사전 예상·현실·다시 한다면?·공개 여부 수정 (비밀번호 필요) |
+| `DELETE /api/records/[id]` | 삭제 (비밀번호 필요) |
+| `POST /api/records/[id]/flags` | 공개 기록 신고 |
+| `GET /api/public-records?topicId=&tag=` | 동일 조건 공개 기록 목록 |
+| `GET /api/aggregates?topicId=&tag=` | 동일 조건 집계 |
+| `GET /api/reports?topicId=&tag=` | 현실 리포트 |
+| `GET /api/other-records?categoryId=` | 공개된 기타 기록 목록 |
+| `POST /api/suggestions` | 카테고리·세부 주제·조건 태그 제안 |
+
+기록 비밀번호는 URL이나 헤더가 아니라 요청 본문으로만 보내며, 서버에는 scrypt 해시로 저장합니다.
+
+## 개발 방식
+
+기획서와 용어집을 바탕으로 스펙([#1](https://github.com/yooyunwoo/vibe-finalterm-202502080/issues/1))을 쓰고, 화면부터 DB까지 한 번에 동작하는 단위의 티켓(#2~#8)으로 나눠 하나씩 구현했습니다. 코드와 테스트의 이름은 [GLOSSARY.md](./GLOSSARY.md)의 용어를 따릅니다.
