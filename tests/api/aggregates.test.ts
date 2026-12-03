@@ -13,8 +13,6 @@ import {
 
 type Values = { duration: number; cost: number; difficulty: number };
 
-const RETRO_PASSWORD = "비밀1234";
-const PRE_PASSWORD = "pass1234";
 
 /** 회고 작성형 공개 기록 */
 async function publishRetro(reality: Values, options: { tags?: string[]; expectation?: Values } = {}) {
@@ -24,7 +22,7 @@ async function publishRetro(reality: Values, options: { tags?: string[]; expecta
     ...(options.tags ? { tagValueIds: options.tags } : {}),
   });
   const { id } = await (await createRecord(body)).json();
-  expect((await updateRecord(id, { password: RETRO_PASSWORD, isPublic: true })).status).toBe(200);
+  expect((await updateRecord(id, { isPublic: true })).status).toBe(200);
   return id as string;
 }
 
@@ -32,7 +30,7 @@ async function publishRetro(reality: Values, options: { tags?: string[]; expecta
 async function publishPre(expectation: Values, reality: Values, tags?: string[]) {
   const body = preRecordBody({ expectation, ...(tags ? { tagValueIds: tags } : {}) });
   const { id } = await (await createRecord(body)).json();
-  expect((await updateRecord(id, { password: PRE_PASSWORD, reality, isPublic: true })).status).toBe(200);
+  expect((await updateRecord(id, { reality, isPublic: true })).status).toBe(200);
   return id as string;
 }
 
@@ -158,7 +156,7 @@ describe("작성 유형과 예상 대비 변화", () => {
   });
 
   it("응답 수는 사람이 아니라 경험 기록 수로 센다", async () => {
-    // 같은 비밀번호로 쓴 기록도 각각 한 건이다 (계정이 없으므로 사람을 구별하지 않는다).
+    // 같은 브라우저에서 쓴 기록도 각각 한 건이다 (계정이 없으므로 사람을 구별하지 않는다).
     for (let i = 0; i < 3; i += 1) await publishRetro({ duration: 5, cost: 0, difficulty: 2 });
     expect((await aggregates()).byWritingType.retrospective.count).toBe(3);
   });
@@ -193,10 +191,10 @@ describe("집계 대상", () => {
     for (const duration of [5, 6, 7]) ids.push(await publishRetro({ duration, cost: 0, difficulty: 2 }));
     expect((await aggregates()).byWritingType.retrospective).toMatchObject({ count: 3, sufficient: true });
 
-    await updateRecord(ids[0], { password: RETRO_PASSWORD, isPublic: false });
+    await updateRecord(ids[0], { isPublic: false });
     expect((await aggregates()).byWritingType.retrospective).toMatchObject({ count: 2, sufficient: false });
 
-    await deleteRecord(ids[1], { password: RETRO_PASSWORD });
+    await deleteRecord(ids[1], {});
     expect((await aggregates()).byWritingType.retrospective.count).toBe(1);
   });
 

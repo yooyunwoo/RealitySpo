@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ItemInputs, toDraft, toValues, type ItemDraft } from "@/app/components/item-inputs";
 import { OtherChip, PublicRecordView, RecordComparison, TagChips } from "@/app/components/record-parts";
 import {
@@ -13,52 +13,43 @@ import {
   type OwnerRecord,
   type PublicRecord,
 } from "@/lib/experience";
-import { forgetRecord, rememberRecord } from "@/lib/recent-records";
+import { forgetRecord, ownerKeyOf, subscribeRecentRecords } from "@/lib/recent-records";
 import { FlagForm } from "./flag-form";
 
 /**
  * 경험 기록 화면.
- * - 공개 기록이면 누구나 내용을 보고, 작성자는 아래에서 기록 비밀번호로 열어 관리한다.
- * - 공개 기록이 아니면 기록 비밀번호를 받아 연다.
- * 비밀번호는 서버에 본문으로만 보내고, 이 화면에 머무는 동안만 메모리에 둔다 (브라우저에 저장하지 않는다).
+ * - 이 브라우저가 그 기록의 소유 키를 가지고 있으면(작성한 브라우저) 바로 열어 고치기·공개 설정·삭제를 보여 준다.
+ * - 아니면 공개 기록일 때만 내용을 보여 준다. 공개되지 않은 기록은 작성한 브라우저에서만 열 수 있다.
+ * 소유 키는 서버에 본문으로만 보낸다.
  */
 export function RecordViewer({ id, publicRecord }: { id: string; publicRecord: PublicRecord | null }) {
-  const [password, setPassword] = useState("");
-  const [record, setRecord] = useState<OwnerRecord | null>(null);
+  const ownerKey = useSyncExternalStore(
+    subscribeRecentRecords,
+    () => ownerKeyOf(id),
+    () => null,
+  );
+  const [opened, setOpened] = useState<{ key: string; record: OwnerRecord | null } | null>(null);
   const [deleted, setDeleted] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [ownerFormOpen, setOwnerFormOpen] = useState(!publicRecord);
 
-  async function open(event: React.FormEvent) {
-    event.preventDefault();
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetch(`/api/records/${encodeURIComponent(id)}/open`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ password }),
+  useEffect(() => {
+    if (!ownerKey) return;
+    let cancelled = false;
+    fetch(`/api/records/${encodeURIComponent(id)}/open`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ownerKey }),
+    })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (!cancelled) setOpened({ key: ownerKey, record: response.ok ? payload.record : null });
+      })
+      .catch(() => {
+        if (!cancelled) setOpened({ key: ownerKey, record: null });
       });
-      const payload = await response.json().catch(() => ({}));
-      if (response.ok) {
-        const opened: OwnerRecord = payload.record;
-        setRecord(opened);
-        rememberRecord({
-          id: opened.id,
-          topicName: recordTitle(opened),
-          writingType: opened.writingType,
-          createdAt: opened.createdAt,
-        });
-      } else {
-        setError(payload.errors?.[0] ?? "기록을 열지 못했습니다.");
-      }
-    } catch {
-      setError("네트워크 오류로 기록을 열지 못했습니다.");
-    } finally {
-      setLoading(false);
-    }
-  }
+    return () => {
+      cancelled = true;
+    };
+  }, [id, ownerKey]);
 
   if (deleted) {
     return (
@@ -72,12 +63,13 @@ export function RecordViewer({ id, publicRecord }: { id: string; publicRecord: P
     );
   }
 
-  if (record) {
+  const record = opened && opened.key === ownerKey ? opened.record : null;
+  if (ownerKey && record) {
     return (
       <RecordDetail
         record={record}
-        password={password}
-        onUpdated={setRecord}
+        ownerKey={ownerKey}
+        onUpdated={(updated) => setOpened({ key: ownerKey, record: updated })}
         onDeleted={() => {
           forgetRecord(record.id);
           setDeleted(true);
@@ -86,56 +78,27 @@ export function RecordViewer({ id, publicRecord }: { id: string; publicRecord: P
     );
   }
 
-  const ownerForm = (
-    <form onSubmit={open} className="mx-auto max-w-sm space-y-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
-      <div>
-        <h1 className="text-xl font-bold">{publicRecord ? "작성자로 열기" : "비공개 경험 기록"}</h1>
-        <p className="mt-1 text-sm text-muted">작성할 때 정한 기록 비밀번호를 입력해 주세요.</p>
-      </div>
-      <input
-        type="password"
-        value={password}
-        required
-        autoFocus
-        autoComplete="current-password"
-        aria-label="기록 비밀번호"
-        onChange={(event) => setPassword(event.target.value)}
-        className="w-full rounded-lg border border-line bg-paper px-3 py-2"
-      />
-      {error && (
-        <p role="alert" className="text-sm text-accent">
-          {error}
-        </p>
-      )}
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full rounded-full bg-ink px-5 py-2.5 font-medium text-paper disabled:opacity-50"
-      >
-        {loading ? "여는 중…" : "열기"}
-      </button>
-    </form>
-  );
+  // 소유 키로 여는 중
+  if (ownerKey && (!opened || opened.key !== ownerKey)) {
+    return <p className="text-muted">내 기록을 여는 중…</p>;
+  }
 
-  if (!publicRecord) return ownerForm;
+  if (!publicRecord) {
+    return (
+      <div className="mx-auto max-w-sm space-y-3 rounded-2xl border border-line bg-card p-4 sm:p-6 text-center">
+        <h1 className="text-xl font-bold">공개되지 않은 경험 기록입니다</h1>
+        <p className="text-sm text-muted">비공개 기록은 작성한 브라우저에서만 열 수 있습니다.</p>
+        <Link href="/" className="inline-block rounded-full bg-ink px-5 py-2.5 font-medium text-paper">
+          처음으로
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-10">
       <PublicRecordView record={publicRecord} />
       <FlagForm recordId={id} />
-      <div className="border-t border-line pt-6">
-        {ownerFormOpen ? (
-          ownerForm
-        ) : (
-          <button
-            type="button"
-            onClick={() => setOwnerFormOpen(true)}
-            className="text-sm text-muted underline underline-offset-4 hover:text-ink"
-          >
-            작성자라면 기록 비밀번호로 열어 고치거나 공개를 거둘 수 있습니다
-          </button>
-        )}
-      </div>
     </div>
   );
 }
@@ -144,12 +107,12 @@ type EditMode = "expectation" | "reality" | null;
 
 function RecordDetail({
   record,
-  password,
+  ownerKey,
   onUpdated,
   onDeleted,
 }: {
   record: OwnerRecord;
-  password: string;
+  ownerKey: string;
   onUpdated: (record: OwnerRecord) => void;
   onDeleted: () => void;
 }) {
@@ -248,7 +211,7 @@ function RecordDetail({
       {mode === "expectation" && (
         <ExpectationEditor
           record={record}
-          password={password}
+          ownerKey={ownerKey}
           onCancel={() => setMode(null)}
           onSaved={(updated) => saved(updated, "사전 예상을 고쳤습니다.")}
         />
@@ -256,7 +219,7 @@ function RecordDetail({
       {mode === "reality" && (
         <RealityEditor
           record={record}
-          password={password}
+          ownerKey={ownerKey}
           onCancel={() => setMode(null)}
           onSaved={(updated) =>
             saved(updated, inProgress ? "현실을 추가했습니다. 이제 사전 예상은 고칠 수 없습니다." : "현실을 고쳤습니다.")
@@ -267,7 +230,7 @@ function RecordDetail({
       {mode === null && (
         <SharingPanel
           record={record}
-          password={password}
+          ownerKey={ownerKey}
           onSaved={(updated) =>
             saved(
               updated,
@@ -376,12 +339,12 @@ function OtherTextInput({ label, value, onChange }: { label: string; value: stri
 
 type EditorProps = {
   record: OwnerRecord;
-  password: string;
+  ownerKey: string;
   onCancel: () => void;
   onSaved: (record: OwnerRecord) => void;
 };
 
-function ExpectationEditor({ record, password, onCancel, onSaved }: EditorProps) {
+function ExpectationEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
   const items = record.topic?.items ?? [];
   const [draft, setDraft] = useState<ItemDraft>(() => toDraft(record.expectation));
   const [text, setText] = useState(record.other?.expectationText ?? "");
@@ -391,7 +354,7 @@ function ExpectationEditor({ record, password, onCancel, onSaved }: EditorProps)
   async function submit() {
     setSaving(true);
     const change = record.other ? { expectationText: text } : { expectation: toValues(draft, items) };
-    const result = await patchRecord(record.id, { password, ...change });
+    const result = await patchRecord(record.id, { ownerKey, ...change });
     setSaving(false);
     if (result.ok) onSaved(result.record);
     else setErrors(result.errors);
@@ -416,7 +379,7 @@ function ExpectationEditor({ record, password, onCancel, onSaved }: EditorProps)
   );
 }
 
-function RealityEditor({ record, password, onCancel, onSaved }: EditorProps) {
+function RealityEditor({ record, ownerKey, onCancel, onSaved }: EditorProps) {
   const items = record.topic?.items ?? [];
   const adding = !record.reality;
   const [draft, setDraft] = useState<ItemDraft>(() => toDraft(record.reality));
@@ -429,7 +392,7 @@ function RealityEditor({ record, password, onCancel, onSaved }: EditorProps) {
   async function submit() {
     setSaving(true);
     const result = await patchRecord(record.id, {
-      password,
+      ownerKey,
       ...(record.other ? { realityText: text } : { reality: toValues(draft, items) }),
       retryAdvice: retryAdvice.trim() ? retryAdvice : null,
     });
@@ -483,12 +446,12 @@ function RealityEditor({ record, password, onCancel, onSaved }: EditorProps) {
 /** 공개 여부 바꾸기와 삭제 */
 function SharingPanel({
   record,
-  password,
+  ownerKey,
   onSaved,
   onDeleted,
 }: {
   record: OwnerRecord;
-  password: string;
+  ownerKey: string;
   onSaved: (record: OwnerRecord) => void;
   onDeleted: () => void;
 }) {
@@ -500,7 +463,7 @@ function SharingPanel({
   async function togglePublic() {
     setBusy(true);
     setErrors([]);
-    const result = await patchRecord(record.id, { password, isPublic: !record.isPublic });
+    const result = await patchRecord(record.id, { ownerKey, isPublic: !record.isPublic });
     setBusy(false);
     if (result.ok) onSaved(result.record);
     else setErrors(result.errors);
@@ -513,7 +476,7 @@ function SharingPanel({
       const response = await fetch(`/api/records/${encodeURIComponent(record.id)}`, {
         method: "DELETE",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ ownerKey }),
       });
       if (response.ok) {
         onDeleted();

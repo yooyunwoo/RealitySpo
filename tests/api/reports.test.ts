@@ -11,8 +11,6 @@ import {
   updateRecord,
 } from "../support/api";
 
-const RETRO_PASSWORD = "비밀1234";
-const PRE_PASSWORD = "pass1234";
 const RETRY_ADVICE = "다시 한다면 로그인부터 빼고 핵심 기능만 만들겠다.";
 
 /** 받은 입력을 기록하는 가짜 리포트 생성기 */
@@ -31,7 +29,7 @@ async function publishRetro(duration: number) {
     retryAdvice: RETRY_ADVICE,
   });
   const { id } = await (await createRecord(body)).json();
-  expect((await updateRecord(id, { password: RETRO_PASSWORD, isPublic: true })).status).toBe(200);
+  expect((await updateRecord(id, { isPublic: true })).status).toBe(200);
   return id as string;
 }
 
@@ -39,7 +37,7 @@ async function publishPre(duration: number) {
   const body = preRecordBody({ expectation: { duration: 3, cost: 0, difficulty: 2 } });
   const { id } = await (await createRecord(body)).json();
   const reality = { duration, cost: 0, difficulty: 4 };
-  const response = await updateRecord(id, { password: PRE_PASSWORD, reality, retryAdvice: RETRY_ADVICE, isPublic: true });
+  const response = await updateRecord(id, { reality, retryAdvice: RETRY_ADVICE, isPublic: true });
   expect(response.status).toBe(200);
   return id as string;
 }
@@ -118,10 +116,10 @@ describe("현실 리포트", () => {
     for (const duration of [5, 6, 7, 8]) ids.push(await publishRetro(duration));
     expect((await reports()).byWritingType.retrospective.text).toBe("리포트: 4건");
 
-    await deleteRecord(ids[0], { password: RETRO_PASSWORD });
+    await deleteRecord(ids[0], {});
     expect((await reports()).byWritingType.retrospective.text).toBe("리포트: 3건");
 
-    await updateRecord(ids[1], { password: RETRO_PASSWORD, isPublic: false });
+    await updateRecord(ids[1], { isPublic: false });
     expect((await reports()).byWritingType.retrospective).toEqual({ status: "insufficient" });
     expect(calls.map((input) => input.count)).toEqual([4, 3]);
   });

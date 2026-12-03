@@ -28,12 +28,30 @@ export async function getCatalog() {
   return getCatalogRoute(new Request(`${BASE}/api/catalog`));
 }
 
-export async function createRecord(body: unknown) {
-  return createRecordRoute(jsonRequest("/api/records", body));
+/** 작성 응답에서 받은 소유 키. 브라우저가 localStorage에 두는 것처럼 테스트가 기억해 둔다. */
+const ownerKeys = new Map<string, string>();
+
+export function ownerKeyFor(id: string): string | undefined {
+  return ownerKeys.get(id);
 }
 
-export async function openRecord(id: string, body: unknown) {
-  return openRecordRoute(jsonRequest(`/api/records/${id}/open`, body), {
+/** 본문에 ownerKey를 직접 넣지 않았으면, 그 기록을 작성할 때 받은 소유 키를 넣는다. */
+function withOwnerKey(id: string, body: unknown): unknown {
+  if (typeof body !== "object" || body === null || Array.isArray(body) || "ownerKey" in body) return body;
+  return { ownerKey: ownerKeys.get(id), ...body };
+}
+
+export async function createRecord(body: unknown) {
+  const response = await createRecordRoute(jsonRequest("/api/records", body));
+  if (response.status === 201) {
+    const payload = await response.clone().json();
+    ownerKeys.set(payload.id, payload.ownerKey);
+  }
+  return response;
+}
+
+export async function openRecord(id: string, body: unknown = {}) {
+  return openRecordRoute(jsonRequest(`/api/records/${id}/open`, withOwnerKey(id, body)), {
     params: Promise.resolve({ id }),
   });
 }
@@ -42,7 +60,7 @@ export async function updateRecord(id: string, body: unknown) {
   const request = new Request(`${BASE}/api/records/${id}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(withOwnerKey(id, body)),
   });
   return updateRecordRoute(request, { params: Promise.resolve({ id }) });
 }
@@ -53,11 +71,11 @@ export async function flagRecord(id: string, body: unknown) {
   });
 }
 
-export async function deleteRecord(id: string, body: unknown) {
+export async function deleteRecord(id: string, body: unknown = {}) {
   const request = new Request(`${BASE}/api/records/${id}`, {
     method: "DELETE",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(withOwnerKey(id, body)),
   });
   return deleteRecordRoute(request, { params: Promise.resolve({ id }) });
 }
@@ -110,7 +128,6 @@ export function retrospectiveBody(overrides: Record<string, unknown> = {}) {
     reality: { duration: 14, cost: 22000, difficulty: 4 },
     retryAdvice: "핵심 기능부터 만들겠다.",
     tagValueIds: FIRST_TOPIC_TAGS,
-    password: "비밀1234",
     ...overrides,
   };
 }
@@ -121,7 +138,6 @@ export function preRecordBody(overrides: Record<string, unknown> = {}) {
     writingType: "pre-record",
     expectation: { duration: 3, cost: 0, difficulty: 2 },
     tagValueIds: FIRST_TOPIC_TAGS,
-    password: "pass1234",
     ...overrides,
   };
 }
@@ -140,7 +156,6 @@ export function otherBody(overrides: Record<string, unknown> = {}) {
     expectationText: "2주면 마음에 드는 방을 찾을 줄 알았다.",
     realityText: "6주 동안 방 12곳을 보고 나서야 계약했다.",
     retryAdvice: "부동산 앱 알림부터 켜 두겠다.",
-    password: "비밀1234",
     ...overrides,
   };
 }

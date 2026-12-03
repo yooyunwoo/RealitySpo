@@ -3,8 +3,6 @@ import {
   COMMON_ITEM_INFO,
   OTHER_TEXT_MAX_LENGTH,
   OTHER_TITLE_MAX_LENGTH,
-  PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
   RETRY_ADVICE_MAX_LENGTH,
   isWritingType,
   type ItemValues,
@@ -25,7 +23,6 @@ export type NewRecord = {
   other: OtherContent | null;
   retryAdvice: string | null;
   tagValueIds: string[];
-  password: string;
 };
 
 export type ParseResult = { ok: true; record: NewRecord } | { ok: false; errors: string[] };
@@ -154,13 +151,6 @@ export function parseNewRecord(body: unknown, target: RecordTarget): ParseResult
     }
   }
 
-  const password = body.password;
-  if (typeof password !== "string" || password.length < PASSWORD_MIN_LENGTH) {
-    errors.push(`기록 비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상이어야 합니다.`);
-  } else if (password.length > PASSWORD_MAX_LENGTH) {
-    errors.push(`기록 비밀번호는 ${PASSWORD_MAX_LENGTH}자 이하여야 합니다.`);
-  }
-
   if (errors.length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -173,7 +163,6 @@ export function parseNewRecord(body: unknown, target: RecordTarget): ParseResult
       other,
       retryAdvice,
       tagValueIds,
-      password: password as string,
     },
   };
 }

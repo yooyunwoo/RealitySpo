@@ -20,7 +20,6 @@ import {
   updateRecord,
 } from "../support/api";
 
-const PASSWORD = "비밀1234";
 
 async function createOther(overrides: Record<string, unknown> = {}): Promise<string> {
   const response = await createRecord(otherBody(overrides));
@@ -29,7 +28,7 @@ async function createOther(overrides: Record<string, unknown> = {}): Promise<str
 }
 
 async function open(id: string) {
-  const response = await openRecord(id, { password: PASSWORD });
+  const response = await openRecord(id, {});
   expect(response.status).toBe(200);
   return (await response.json()).record;
 }
@@ -118,15 +117,14 @@ describe("기타 기록의 이어 쓰기", () => {
     const id = await createOther({ writingType: "pre-record", realityText: undefined, retryAdvice: undefined });
     expect((await open(id)).reality).toBeNull();
 
-    const edited = await updateRecord(id, { password: PASSWORD, expectationText: "3주면 될 것 같다." });
+    const edited = await updateRecord(id, { expectationText: "3주면 될 것 같다." });
     expect(edited.status).toBe(200);
     expect((await edited.json()).record.other.expectationText).toBe("3주면 될 것 같다.");
 
     // 진행 중에는 공개할 수 없다
-    expect((await updateRecord(id, { password: PASSWORD, isPublic: true })).status).toBe(409);
+    expect((await updateRecord(id, { isPublic: true })).status).toBe(409);
 
     const added = await updateRecord(id, {
-      password: PASSWORD,
       realityText: "5주 걸렸다.",
       retryAdvice: "보증금부터 정하겠다.",
     });
@@ -135,8 +133,8 @@ describe("기타 기록의 이어 쓰기", () => {
     expect(record.other).toEqual({ title: "첫 자취방 구하기", expectationText: "3주면 될 것 같다.", realityText: "5주 걸렸다." });
     expect(record.realityAddedAt).not.toBeNull();
 
-    expect((await updateRecord(id, { password: PASSWORD, expectationText: "다시 고침" })).status).toBe(409);
-    expect((await updateRecord(id, { password: PASSWORD, realityText: "6주 걸렸다." })).status).toBe(200);
+    expect((await updateRecord(id, { expectationText: "다시 고침" })).status).toBe(409);
+    expect((await updateRecord(id, { realityText: "6주 걸렸다." })).status).toBe(200);
   });
 
   it("사전 기록형 기타는 작성할 때 현실 글을 넣을 수 없다", async () => {
@@ -145,30 +143,30 @@ describe("기타 기록의 이어 쓰기", () => {
 
   it("기타 기록은 공통 항목 값으로, 세부 주제 기록은 글로 고칠 수 없다", async () => {
     const other = await createOther();
-    expect((await updateRecord(other, { password: PASSWORD, reality: { duration: 3, cost: 0, difficulty: 2 } })).status).toBe(400);
+    expect((await updateRecord(other, { reality: { duration: 3, cost: 0, difficulty: 2 } })).status).toBe(400);
 
     const { id: topic } = await (await createRecord(retrospectiveBody())).json();
-    expect((await updateRecord(topic, { password: PASSWORD, realityText: "글" })).status).toBe(400);
+    expect((await updateRecord(topic, { realityText: "글" })).status).toBe(400);
   });
 
   it("경험 이름과 카테고리는 작성한 뒤 바꿀 수 없다", async () => {
     const id = await createOther();
-    expect((await updateRecord(id, { password: PASSWORD, title: "새 이름" })).status).toBe(400);
-    expect((await updateRecord(id, { password: PASSWORD, categoryId: "travel-transport" })).status).toBe(400);
+    expect((await updateRecord(id, { title: "새 이름" })).status).toBe(400);
+    expect((await updateRecord(id, { categoryId: "travel-transport" })).status).toBe(400);
   });
 });
 
 describe("기타 기록의 공개", () => {
-  it("공개 규칙은 다른 경험 기록과 같다: 공개하면 비밀번호 없이 고유 주소로 보고 신고할 수 있다", async () => {
+  it("공개 규칙은 다른 경험 기록과 같다: 공개하면 누구나 고유 주소로 보고 신고할 수 있다", async () => {
     const id = await createOther();
     expect((await getPublicRecord(id)).status).toBe(403);
 
-    expect((await updateRecord(id, { password: PASSWORD, isPublic: true })).status).toBe(200);
+    expect((await updateRecord(id, { isPublic: true })).status).toBe(200);
     const response = await getPublicRecord(id);
     expect(response.status).toBe(200);
     const { record } = await response.json();
     expect(record).toMatchObject({ topic: null, other: { title: "첫 자취방 구하기" }, tags: [] });
-    expect(record).not.toHaveProperty("password");
+    expect(record).not.toHaveProperty("ownerKey");
 
     expect((await flagRecord(id, { reason: "spam" })).status).toBe(201);
   });
@@ -181,7 +179,7 @@ describe("기타 기록의 공개", () => {
     });
     for (let i = 0; i < 3; i += 1) {
       const id = await createOther({ categoryId: "dev-digital" });
-      await updateRecord(id, { password: PASSWORD, isPublic: true });
+      await updateRecord(id, { isPublic: true });
     }
 
     const aggregates = await (await getAggregates({ topicId: FIRST_TOPIC_ID })).json();
@@ -243,7 +241,7 @@ describe("기타 기록 목록", () => {
 
   async function publishOther(overrides: Record<string, unknown>): Promise<string> {
     const id = await createOther(overrides);
-    expect((await updateRecord(id, { password: PASSWORD, isPublic: true })).status).toBe(200);
+    expect((await updateRecord(id, { isPublic: true })).status).toBe(200);
     return id;
   }
 
@@ -255,7 +253,7 @@ describe("기타 기록 목록", () => {
     const db = await getDb();
     await db.execute({ sql: "UPDATE records SET is_hidden = 1 WHERE id = ?", args: [hidden] });
     const { id: topicRecord } = await (await createRecord(retrospectiveBody())).json();
-    await updateRecord(topicRecord, { password: PASSWORD, isPublic: true });
+    await updateRecord(topicRecord, { isPublic: true });
 
     expect(await listedTitles()).toEqual(["첫 자취방 구하기"]);
   });
@@ -271,7 +269,7 @@ describe("기타 기록 목록", () => {
 
   it("비공개로 되돌리면 바로 목록에서 빠진다", async () => {
     const id = await publishOther({ title: "첫 자취방 구하기" });
-    await updateRecord(id, { password: PASSWORD, isPublic: false });
+    await updateRecord(id, { isPublic: false });
     expect(await listedTitles()).toEqual([]);
   });
 

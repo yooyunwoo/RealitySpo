@@ -46,7 +46,10 @@ export const SCHEMA_STATEMENTS: InStatement[] = [
     reality_text TEXT,
     is_public INTEGER NOT NULL DEFAULT 0,
     is_hidden INTEGER NOT NULL DEFAULT 0,
-    password_hash TEXT NOT NULL,
+    -- 예전 기록 비밀번호 칸. 더 쓰지 않는다 (이미 만들어진 DB와 맞추려고 남겨 두고 빈 값을 넣는다).
+    password_hash TEXT NOT NULL DEFAULT '',
+    -- 소유 키의 해시. 기록을 작성한 브라우저만 이 기록을 고치거나 지울 수 있다.
+    owner_key_hash TEXT,
     created_at TEXT NOT NULL,
     expectation_updated_at TEXT NOT NULL,
     reality_added_at TEXT
@@ -87,6 +90,8 @@ export const ADDED_COLUMNS: { table: string; column: string; definition: string 
   { table: "records", column: "other_title", definition: "TEXT" },
   { table: "records", column: "expectation_text", definition: "TEXT" },
   { table: "records", column: "reality_text", definition: "TEXT" },
+  // 기록 비밀번호 대신 작성한 브라우저의 소유 키로 관리 (기록 비밀번호 제거)
+  { table: "records", column: "owner_key_hash", definition: "TEXT" },
 ];
 
 type Seed = {

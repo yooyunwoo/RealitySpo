@@ -20,3 +20,13 @@ export function serverError(where: string, error: unknown): Response {
   console.error(`[${where}] ${describeDbError(error)}`);
   return errorResponse(500, ["잠시 후 다시 시도해 주세요."]);
 }
+
+/** 요청 본문의 소유 키. 없거나 글자가 아니면 null. */
+export function readOwnerKey(body: unknown): string | null {
+  if (typeof body !== "object" || body === null) return null;
+  const ownerKey = (body as { ownerKey?: unknown }).ownerKey;
+  return typeof ownerKey === "string" ? ownerKey : null;
+}
+
+/** 소유 키가 맞지 않을 때의 안내 */
+export const NOT_OWNER_MESSAGE = "이 기록을 작성한 브라우저에서만 고치거나 지울 수 있습니다.";

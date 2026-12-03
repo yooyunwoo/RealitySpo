@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "경험 기록 · 현실스포" };
 async function Viewer({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   await connection();
-  // 공개 기록이면 서버에서 바로 그린다. 아니면(비공개·숨김·없음) 비밀번호 입력부터 보여 준다.
+  // 공개 기록이면 서버에서 바로 그린다. 작성한 브라우저라면 RecordViewer가 소유 키로 다시 열어 관리 화면을 보여 준다.
   const result = await getPublicRecord(id);
   if (result.kind === "not-found") {
     return (

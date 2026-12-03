@@ -18,7 +18,7 @@ export default function NewRecordPage() {
       <header className="space-y-2">
         <h1 className="text-2xl font-bold">경험 기록 쓰기</h1>
         <p className="text-muted">
-          작성한 기록은 기본적으로 비공개이며, 기록 비밀번호를 아는 사람만 열 수 있습니다.
+          작성한 기록은 기본적으로 비공개이며, 작성한 이 브라우저에서만 열고 고칠 수 있습니다.
         </p>
       </header>
       <Suspense fallback={<p className="text-muted">세부 주제를 불러오는 중…</p>}>

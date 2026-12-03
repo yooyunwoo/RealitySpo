@@ -7,7 +7,6 @@ import { rememberRecord } from "@/lib/recent-records";
 import {
   OTHER_TEXT_MAX_LENGTH,
   OTHER_TITLE_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
   RETRY_ADVICE_MAX_LENGTH,
   WRITING_TYPES,
   WRITING_TYPE_INFO,
@@ -42,8 +41,6 @@ export function RecordForm({ categories }: { categories: Category[] }) {
   const [reality, setReality] = useState<ItemDraft>({});
   const [tags, setTags] = useState<Record<string, string>>({});
   const [retryAdvice, setRetryAdvice] = useState("");
-  const [password, setPassword] = useState("");
-  const [passwordConfirm, setPasswordConfirm] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
@@ -69,7 +66,6 @@ export function RecordForm({ categories }: { categories: Category[] }) {
         reality: retrospective ? toValues(reality, topic.items) : undefined,
         retryAdvice: retrospective ? retryAdvice : undefined,
         tagValueIds: Object.values(tags),
-        password,
       };
     }
     return {
@@ -79,16 +75,11 @@ export function RecordForm({ categories }: { categories: Category[] }) {
       expectationText,
       realityText: retrospective ? realityText : undefined,
       retryAdvice: retrospective ? retryAdvice : undefined,
-      password,
     };
   }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (password !== passwordConfirm) {
-      setErrors(["기록 비밀번호 확인이 일치하지 않습니다."]);
-      return;
-    }
     setSubmitting(true);
     setErrors([]);
     try {
@@ -104,6 +95,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
           topicName: topic?.name ?? otherTitle.trim(),
           writingType,
           createdAt: new Date().toISOString(),
+          ownerKey: payload.ownerKey,
         });
         setCreatedId(payload.id);
         window.scrollTo({ top: 0 });
@@ -270,39 +262,10 @@ export function RecordForm({ categories }: { categories: Category[] }) {
         </Section>
       )}
 
-      <Section
-        title={`${step(writingType === "retrospective" ? 4 : 3)}. 기록 비밀번호`}
-        hint="이 기록을 다시 열고 고칠 때 필요합니다."
-      >
-        <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm text-accent">
-          계정이 없어서 비밀번호를 잊으면 되찾을 수 없습니다. 꼭 따로 적어 두세요.
-        </p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block">
-            <span className="text-sm font-medium">비밀번호 ({PASSWORD_MIN_LENGTH}자 이상)</span>
-            <input
-              type="password"
-              value={password}
-              minLength={PASSWORD_MIN_LENGTH}
-              required
-              autoComplete="new-password"
-              onChange={(event) => setPassword(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2"
-            />
-          </label>
-          <label className="block">
-            <span className="text-sm font-medium">비밀번호 확인</span>
-            <input
-              type="password"
-              value={passwordConfirm}
-              required
-              autoComplete="new-password"
-              onChange={(event) => setPasswordConfirm(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2"
-            />
-          </label>
-        </div>
-      </Section>
+      <p className="rounded-lg bg-card px-4 py-3 text-sm text-muted">
+        계정 없이 저장합니다. 이 기록은 <strong className="text-ink">지금 쓰고 있는 이 브라우저</strong>에서만 고치거나 지울 수
+        있습니다. 브라우저 데이터를 지우거나 다른 기기에서는 고칠 수 없습니다.
+      </p>
 
       {errors.length > 0 && (
         <ul role="alert" className="space-y-1 rounded-lg border border-accent bg-accent-soft px-4 py-3 text-sm text-accent">
@@ -363,8 +326,9 @@ function Created({ id }: { id: string }) {
     <div className="space-y-5 rounded-2xl border border-line bg-card p-4 sm:p-6">
       <h2 className="text-xl font-bold">경험 기록을 저장했습니다</h2>
       <p className="text-muted">
-        아래 <strong className="text-ink">고유 주소</strong>로 이 기록을 다시 열 수 있습니다. 북마크하거나 복사해 두세요.
-        고유 주소와 기록 비밀번호를 모두 잃어버리면 이 기록을 다시 찾을 수 없습니다.
+        이 브라우저의 첫 화면 <strong className="text-ink">내 기록</strong>에서 언제든 다시 열어 현실을 추가하거나, 고치거나,
+        공개하거나, 지울 수 있습니다. 공개한 뒤에는 아래 <strong className="text-ink">고유 주소</strong>로 다른 사람에게 보여 줄
+        수 있습니다.
       </p>
       <div className="flex flex-col gap-2 sm:flex-row">
         <input

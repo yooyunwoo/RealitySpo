@@ -6,6 +6,7 @@ import {
   preRecordBody,
   retrospectiveBody,
   FIRST_TOPIC_ID,
+  ownerKeyFor,
 } from "../support/api";
 
 async function createAndGetId(body: unknown): Promise<string> {
@@ -43,7 +44,7 @@ describe("경험 기록 작성", () => {
   it("회고 작성형은 사전 예상과 현실을 함께 저장하고, 기본은 비공개다", async () => {
     const id = await createAndGetId(retrospectiveBody());
 
-    const response = await openRecord(id, { password: "비밀1234" });
+    const response = await openRecord(id, {});
     expect(response.status).toBe(200);
     const { record } = await response.json();
     expect(record).toMatchObject({
@@ -68,7 +69,7 @@ describe("경험 기록 작성", () => {
   it("사전 기록형은 사전 예상만으로 작성할 수 있다 (진행 중 기록)", async () => {
     const id = await createAndGetId(preRecordBody());
 
-    const { record } = await (await openRecord(id, { password: "pass1234" })).json();
+    const { record } = await (await openRecord(id, {})).json();
     expect(record.writingType).toBe("pre-record");
     expect(record.expectation).toEqual({ duration: 3, cost: 0, difficulty: 2 });
     expect(record.reality).toBeNull();
@@ -153,11 +154,15 @@ describe("경험 기록 작성", () => {
     expect((await createRecord(preRecordBody({ writingType: "diary" }))).status).toBe(400);
   });
 
-  it("기록 비밀번호는 4자 이상이어야 한다", async () => {
-    const response = await createRecord(preRecordBody({ password: "123" }));
-    expect(response.status).toBe(400);
-    expect((await errorsOf(response)).join()).toContain("4자 이상");
-    await createAndGetId(preRecordBody({ password: "1234" }));
+  it("비밀번호 없이 저장하고, 작성한 브라우저만 쓰는 소유 키를 한 번 돌려준다", async () => {
+    const first = await (await createRecord(preRecordBody())).json();
+    const second = await (await createRecord(preRecordBody())).json();
+    expect(typeof first.ownerKey).toBe("string");
+    expect(first.ownerKey.length).toBeGreaterThanOrEqual(40);
+    expect(first.ownerKey).not.toBe(second.ownerKey);
+    // 소유 키는 기록마다 다르다: 다른 기록의 소유 키로는 열 수 없다.
+    expect((await openRecord(first.id, { ownerKey: second.ownerKey })).status).toBe(401);
+    expect((await openRecord(first.id, { ownerKey: first.ownerKey })).status).toBe(200);
   });
 
   it("JSON이 아닌 요청은 거부된다", async () => {
@@ -166,10 +171,10 @@ describe("경험 기록 작성", () => {
 });
 
 describe("경험 기록 열기", () => {
-  it("비공개 기록은 비밀번호가 틀리거나 없으면 내용을 하나도 돌려주지 않는다", async () => {
+  it("비공개 기록은 소유 키가 틀리거나 없으면 내용을 하나도 돌려주지 않는다", async () => {
     const id = await createAndGetId(retrospectiveBody());
 
-    for (const body of [{ password: "틀린비밀번호" }, {}, { password: "" }]) {
+    for (const body of [{ ownerKey: "틀린키" }, { ownerKey: undefined }, { ownerKey: "" }, { ownerKey: 123 }]) {
       const response = await openRecord(id, body);
       expect(response.status).toBe(401);
       const payload = await response.json();
@@ -179,15 +184,14 @@ describe("경험 기록 열기", () => {
   });
 
   it("없는 고유 주소는 찾을 수 없다고 답한다", async () => {
-    const response = await openRecord("no-such-record-id-000000", { password: "1234" });
+    const response = await openRecord("no-such-record-id-000000", {});
     expect(response.status).toBe(404);
   });
 
-  it("응답에 비밀번호나 비밀번호 해시가 들어 있지 않다", async () => {
+  it("열기 응답에 소유 키나 그 해시가 들어 있지 않다", async () => {
     const id = await createAndGetId(retrospectiveBody());
-    const text = await (await openRecord(id, { password: "비밀1234" })).text();
-    expect(text).not.toContain("비밀1234");
-    expect(text).not.toContain("scrypt");
-    expect(text).not.toMatch(/password/i);
+    const text = await (await openRecord(id)).text();
+    expect(text).not.toContain(ownerKeyFor(id));
+    expect(text).not.toMatch(/owner_?key|password/i);
   });
 });

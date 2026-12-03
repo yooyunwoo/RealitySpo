@@ -1,4 +1,4 @@
-// 경험 기록을 저장하고 읽고 바꾼다. 기록 비밀번호 확인과 사전 예상 잠금도 여기서 한다. 서버에서만 사용.
+// 경험 기록을 저장하고 읽고 바꾼다. 소유 키 확인과 사전 예상 잠금도 여기서 한다. 서버에서만 사용.
 import "server-only";
 import { randomBytes } from "node:crypto";
 import type { Client, Row } from "@libsql/client";
@@ -15,7 +15,7 @@ import {
   type PublicRecord,
   type WritingType,
 } from "./experience";
-import { hashPassword, verifyPassword } from "./password";
+import { hashOwnerKey, newOwnerKey, verifyOwnerKey } from "./owner-key";
 import { parseRecordPatch, type NewRecord } from "./record-input";
 
 /** 고유 주소에 쓰는 추측할 수 없는 식별자 (128비트 무작위) */
@@ -27,12 +27,15 @@ function nullableNumber(value: unknown): number | null {
   return value === null || value === undefined ? null : Number(value);
 }
 
-/** 새 경험 기록을 저장하고 고유 주소 식별자를 돌려준다. 기본은 비공개다. */
-export async function createRecord(record: NewRecord): Promise<string> {
+/**
+ * 새 경험 기록을 저장하고 고유 주소 식별자와 소유 키를 돌려준다. 기본은 비공개다.
+ * 소유 키는 이때 한 번만 돌려주고 서버에는 해시만 남는다.
+ */
+export async function createRecord(record: NewRecord): Promise<{ id: string; ownerKey: string }> {
   const db = await getDb();
   const id = newRecordId();
   const now = new Date().toISOString();
-  const passwordHash = await hashPassword(record.password);
+  const ownerKey = newOwnerKey();
   const { expectation, reality } = record;
 
   await db.batch(
@@ -43,9 +46,9 @@ export async function createRecord(record: NewRecord): Promise<string> {
                 expectation_duration, expectation_cost, expectation_difficulty,
                 reality_duration, reality_cost, reality_difficulty,
                 retry_advice, other_title, expectation_text, reality_text,
-                is_public, is_hidden, password_hash,
+                is_public, is_hidden, password_hash, owner_key_hash,
                 created_at, expectation_updated_at, reality_added_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)`,
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, '', ?, ?, ?, ?)`,
         args: [
           id,
           record.categoryId,
@@ -61,7 +64,7 @@ export async function createRecord(record: NewRecord): Promise<string> {
           record.other?.title ?? null,
           record.other?.expectationText ?? null,
           record.other?.realityText ?? null,
-          passwordHash,
+          hashOwnerKey(ownerKey),
           now,
           now,
           reality ? now : null,
@@ -74,11 +77,10 @@ export async function createRecord(record: NewRecord): Promise<string> {
     ],
     "write",
   );
-  return id;
+  return { id, ownerKey };
 }
 
-/** 기록 비밀번호가 맞을 때만 기록 행을 돌려준다. */
-type Access = { kind: "ok"; row: Row } | { kind: "not-found" } | { kind: "wrong-password" };
+type Access = { kind: "ok"; row: Row } | { kind: "not-found" } | { kind: "not-owner" };
 
 const RECORD_SELECT = `SELECT r.*, c.name AS category_name, t.name AS topic_name, t.items AS topic_items
   FROM records r
@@ -96,11 +98,12 @@ async function loadRow(db: Client, id: string): Promise<Row | undefined> {
   return result.rows[0];
 }
 
-async function accessRecord(db: Client, id: string, password: string | null): Promise<Access> {
+/** 소유 키가 맞을 때만 기록 행을 돌려준다. */
+async function accessRecord(db: Client, id: string, ownerKey: string | null): Promise<Access> {
   const row = await loadRow(db, id);
   if (!row) return { kind: "not-found" };
-  if (!password || !(await verifyPassword(password, String(row.password_hash)))) {
-    return { kind: "wrong-password" };
+  if (!ownerKey || !verifyOwnerKey(ownerKey, row.owner_key_hash ? String(row.owner_key_hash) : null)) {
+    return { kind: "not-owner" };
   }
   return { kind: "ok", row };
 }
@@ -189,12 +192,12 @@ async function toOwnerRecord(db: Client, row: Row): Promise<OwnerRecord> {
 export type OpenResult =
   | { kind: "found"; record: OwnerRecord }
   | { kind: "not-found" }
-  | { kind: "wrong-password" };
+  | { kind: "not-owner" };
 
-/** 기록 비밀번호로 경험 기록을 연다. 비밀번호가 틀리면 내용을 하나도 돌려주지 않는다. */
-export async function openRecord(id: string, password: string | null): Promise<OpenResult> {
+/** 소유 키로 경험 기록을 연다. 키가 맞지 않으면 내용을 하나도 돌려주지 않는다. */
+export async function openRecord(id: string, ownerKey: string | null): Promise<OpenResult> {
   const db = await getDb();
-  const access = await accessRecord(db, id, password);
+  const access = await accessRecord(db, id, ownerKey);
   if (access.kind !== "ok") return access;
   return { kind: "found", record: await toOwnerRecord(db, access.row) };
 }
@@ -207,18 +210,18 @@ export type UpdateResult =
 const EXPECTATION_LOCKED = "현실이 추가된 경험 기록의 사전 예상은 고칠 수 없습니다.";
 
 /**
- * 기록 비밀번호로 경험 기록을 고친다.
+ * 소유 키로 경험 기록을 고친다.
  * - 사전 예상: 현실이 추가되기 전까지만 고칠 수 있다 (같은 요청에서 현실을 함께 추가할 수도 없다).
  * - 현실: 처음 추가하면 현실 추가 시각이 남고 사전 예상이 잠긴다. 그 뒤에도 값은 고칠 수 있다.
  * - 다시 한다면?: 현실이 있을 때(또는 이번에 추가할 때) 쓰고 고칠 수 있다.
  */
 export async function updateRecord(
   id: string,
-  password: string | null,
+  ownerKey: string | null,
   body: unknown,
 ): Promise<UpdateResult> {
   const db = await getDb();
-  const access = await accessRecord(db, id, password);
+  const access = await accessRecord(db, id, ownerKey);
   if (access.kind !== "ok") return access;
   const { row } = access;
 
@@ -309,7 +312,7 @@ function toPublicRecord(row: Row, tags: RecordTag[]): PublicRecord {
   if (!isWritingType(writingType)) throw new Error("알 수 없는 작성 유형");
   const realityAddedAt = String(row.reality_added_at);
 
-  // 작성자를 알 수 있는 정보(비밀번호 해시, 정확한 시각, 공개·숨김 상태)는 담지 않는다.
+  // 작성자를 알 수 있는 정보(소유 키 해시, 정확한 시각, 공개·숨김 상태)는 담지 않는다.
   return {
     id: String(row.id),
     category: { id: String(row.category_id), name: String(row.category_name) },
@@ -331,7 +334,7 @@ export type PublicLookup =
   | { kind: "not-found" }
   | { kind: "not-public" };
 
-/** 비밀번호 없이 고유 주소로 공개 기록을 본다. 공개 기록이 아니면 내용을 돌려주지 않는다. */
+/** 누구나 고유 주소로 공개 기록을 본다. 공개 기록이 아니면 내용을 돌려주지 않는다. */
 export async function getPublicRecord(id: string): Promise<PublicLookup> {
   const db = await getDb();
   const result = await db.execute({ sql: `${RECORD_SELECT} WHERE r.id = ? AND ${IS_PUBLIC_RECORD}`, args: [id] });
@@ -409,12 +412,12 @@ export async function listPublicRecordValues(
   });
 }
 
-export type DeleteResult = { kind: "deleted" } | { kind: "not-found" } | { kind: "wrong-password" };
+export type DeleteResult = { kind: "deleted" } | { kind: "not-found" } | { kind: "not-owner" };
 
-/** 기록 비밀번호로 경험 기록을 지운다. 되돌릴 수 없다. */
-export async function deleteRecord(id: string, password: string | null): Promise<DeleteResult> {
+/** 소유 키로 경험 기록을 지운다. 되돌릴 수 없다. */
+export async function deleteRecord(id: string, ownerKey: string | null): Promise<DeleteResult> {
   const db = await getDb();
-  const access = await accessRecord(db, id, password);
+  const access = await accessRecord(db, id, ownerKey);
   if (access.kind !== "ok") return access;
   await db.batch(
     [

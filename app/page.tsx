@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getCatalog, withTopics } from "@/lib/catalog";
-import { OpenRecordForm } from "./open-record-form";
 import { RecentRecords } from "./recent-records";
 
 async function TopicList() {
@@ -67,7 +66,7 @@ export default function Home() {
             다른 사람들의 현실 보기
           </Link>
         </div>
-        <p className="text-xs text-muted">로그인은 필요 없습니다. 기록마다 정하는 기록 비밀번호로 내 기록을 지킵니다.</p>
+        <p className="text-xs text-muted">로그인은 필요 없습니다. 내 기록은 작성한 이 브라우저에서 다시 열고 고칠 수 있습니다.</p>
       </section>
 
       <section className="grid gap-6 sm:grid-cols-2">
@@ -78,12 +77,9 @@ export default function Home() {
           </Suspense>
         </div>
         <div className="rounded-2xl border border-line bg-card p-4 sm:p-6">
-          <h2 className="mb-1 font-bold">내 기록 다시 열기</h2>
-          <p className="mb-4 text-sm text-muted">작성할 때 받은 고유 주소를 붙여 넣으세요.</p>
-          <OpenRecordForm />
-          <div className="mt-6">
-            <RecentRecords />
-          </div>
+          <h2 className="mb-1 font-bold">내 기록</h2>
+          <p className="mb-4 text-sm text-muted">이 브라우저에서 작성한 기록입니다. 눌러서 현실을 추가하거나 고칠 수 있습니다.</p>
+          <RecentRecords />
         </div>
       </section>
     </div>

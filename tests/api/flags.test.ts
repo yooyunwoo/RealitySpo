@@ -14,12 +14,11 @@ import {
   updateRecord,
 } from "../support/api";
 
-const PASSWORD = "비밀1234";
 
 async function publishRetro(duration = 14): Promise<string> {
   const response = await createRecord(retrospectiveBody({ reality: { duration, cost: 0, difficulty: 3 } }));
   const { id } = await response.json();
-  expect((await updateRecord(id, { password: PASSWORD, isPublic: true })).status).toBe(200);
+  expect((await updateRecord(id, { isPublic: true })).status).toBe(200);
   return id;
 }
 
@@ -94,7 +93,7 @@ describe("신고된 기록", () => {
     const id = await publishRetro();
     await flagRecord(id, { reason: "spam" });
 
-    expect((await deleteRecord(id, { password: PASSWORD })).status).toBe(204);
+    expect((await deleteRecord(id, {})).status).toBe(204);
     expect(await listFlags(id)).toEqual([]);
   });
 });
@@ -116,11 +115,11 @@ describe("숨긴 기록", () => {
     const id = await publishRetro();
     await setHidden(id, true);
 
-    const opened = await openRecord(id, { password: PASSWORD });
+    const opened = await openRecord(id, {});
     expect((await opened.json()).record).toMatchObject({ isPublic: true, isHidden: true });
 
-    await updateRecord(id, { password: PASSWORD, isPublic: false });
-    await updateRecord(id, { password: PASSWORD, isPublic: true });
+    await updateRecord(id, { isPublic: false });
+    await updateRecord(id, { isPublic: true });
     expect((await getPublicRecord(id)).status).toBe(403);
     expect(await listedIds()).not.toContain(id);
   });

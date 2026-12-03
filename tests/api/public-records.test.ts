@@ -12,14 +12,13 @@ import {
   updateRecord,
 } from "../support/api";
 
-const PASSWORD = "비밀1234";
 const REALITY = { duration: 14, cost: 22000, difficulty: 4 };
 
 /** 회고 작성형 기록을 만들고 공개한다. tags로 조건 태그를 바꿀 수 있다. */
 async function publishRetrospective(tags?: string[]): Promise<string> {
   const response = await createRecord(retrospectiveBody(tags ? { tagValueIds: tags } : {}));
   const { id } = await response.json();
-  expect((await updateRecord(id, { password: PASSWORD, isPublic: true })).status).toBe(200);
+  expect((await updateRecord(id, { isPublic: true })).status).toBe(200);
   return id;
 }
 
@@ -34,7 +33,7 @@ afterEach(() => {
 });
 
 describe("공개 전환", () => {
-  it("기록 비밀번호로 공개하면 비밀번호 없이 고유 주소로 볼 수 있다", async () => {
+  it("작성한 브라우저(소유 키)로 공개하면 누구나 고유 주소로 볼 수 있다", async () => {
     const id = await publishRetrospective();
 
     const response = await getPublicRecord(id);
@@ -47,10 +46,10 @@ describe("공개 전환", () => {
       reality: REALITY,
       retryAdvice: "핵심 기능부터 만들겠다.",
     });
-    expect((await (await openRecord(id, { password: PASSWORD })).json()).record.isPublic).toBe(true);
+    expect((await (await openRecord(id, {})).json()).record.isPublic).toBe(true);
   });
 
-  it("비공개 기록은 비밀번호 없이 볼 수 없다", async () => {
+  it("비공개 기록은 고유 주소로 볼 수 없다", async () => {
     const { id } = await (await createRecord(retrospectiveBody())).json();
     const response = await getPublicRecord(id);
     expect(response.status).toBe(403);
@@ -59,7 +58,7 @@ describe("공개 전환", () => {
 
   it("현실이 없는 진행 중 기록은 공개할 수 없다", async () => {
     const { id } = await (await createRecord(preRecordBody())).json();
-    const response = await updateRecord(id, { password: "pass1234", isPublic: true });
+    const response = await updateRecord(id, { isPublic: true });
     expect(response.status).toBe(409);
     expect((await getPublicRecord(id)).status).toBe(403);
     expect(await listIds()).not.toContain(id);
@@ -67,14 +66,14 @@ describe("공개 전환", () => {
 
   it("사전 기록형은 현실을 추가하는 요청에서 함께 공개할 수 있다", async () => {
     const { id } = await (await createRecord(preRecordBody())).json();
-    const response = await updateRecord(id, { password: "pass1234", reality: REALITY, isPublic: true });
+    const response = await updateRecord(id, { reality: REALITY, isPublic: true });
     expect(response.status).toBe(200);
     expect((await getPublicRecord(id)).status).toBe(200);
   });
 
-  it("비밀번호가 틀리면 공개할 수 없다", async () => {
+  it("소유 키가 틀리면 공개할 수 없다", async () => {
     const { id } = await (await createRecord(retrospectiveBody())).json();
-    expect((await updateRecord(id, { password: "틀림", isPublic: true })).status).toBe(401);
+    expect((await updateRecord(id, { ownerKey: "틀림", isPublic: true })).status).toBe(401);
     expect((await getPublicRecord(id)).status).toBe(403);
   });
 
@@ -82,32 +81,32 @@ describe("공개 전환", () => {
     const id = await publishRetrospective();
     expect(await listIds()).toContain(id);
 
-    await updateRecord(id, { password: PASSWORD, isPublic: false });
+    await updateRecord(id, { isPublic: false });
     expect(await listIds()).not.toContain(id);
     expect((await getPublicRecord(id)).status).toBe(403);
   });
 });
 
 describe("삭제", () => {
-  it("기록 비밀번호로 삭제하면 고유 주소로도, 목록에서도 찾을 수 없다", async () => {
+  it("소유 키로 삭제하면 고유 주소로도, 목록에서도 찾을 수 없다", async () => {
     const id = await publishRetrospective();
-    const response = await deleteRecord(id, { password: PASSWORD });
+    const response = await deleteRecord(id, {});
     expect(response.status).toBe(204);
 
     expect(await listIds()).not.toContain(id);
     expect((await getPublicRecord(id)).status).toBe(404);
-    expect((await openRecord(id, { password: PASSWORD })).status).toBe(404);
+    expect((await openRecord(id, {})).status).toBe(404);
   });
 
-  it("비밀번호가 틀리거나 없으면 삭제되지 않는다", async () => {
+  it("소유 키가 틀리거나 없으면 삭제되지 않는다", async () => {
     const id = await publishRetrospective();
-    expect((await deleteRecord(id, { password: "틀림" })).status).toBe(401);
-    expect((await deleteRecord(id, {})).status).toBe(401);
+    expect((await deleteRecord(id, { ownerKey: "틀림" })).status).toBe(401);
+    expect((await deleteRecord(id, { ownerKey: undefined })).status).toBe(401);
     expect((await getPublicRecord(id)).status).toBe(200);
   });
 
   it("없는 고유 주소는 찾을 수 없다고 답한다", async () => {
-    expect((await deleteRecord("no-such-record-id-000000", { password: PASSWORD })).status).toBe(404);
+    expect((await deleteRecord("no-such-record-id-000000", {})).status).toBe(404);
   });
 });
 
@@ -118,7 +117,7 @@ describe("공개 기록 응답에 담기는 것", () => {
     const { record } = JSON.parse(text);
 
     expect(record.createdDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    for (const hidden of ["createdAt", "expectationUpdatedAt", "realityAddedAt", "isPublic", "password"]) {
+    for (const hidden of ["createdAt", "expectationUpdatedAt", "realityAddedAt", "isPublic", "password", "ownerKey"]) {
       expect(record).not.toHaveProperty(hidden);
     }
     expect(text).not.toContain("scrypt");
@@ -139,7 +138,7 @@ describe("공개 기록 응답에 담기는 것", () => {
     const { id } = await (await createRecord(preRecordBody())).json();
 
     vi.setSystemTime(new Date("2026-12-15T03:00:00Z"));
-    await updateRecord(id, { password: "pass1234", reality: REALITY, isPublic: true });
+    await updateRecord(id, { reality: REALITY, isPublic: true });
 
     const { record } = await (await getPublicRecord(id)).json();
     expect(record.writingType).toBe("pre-record");

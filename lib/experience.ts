@@ -80,8 +80,6 @@ export function isWritingType(value: unknown): value is WritingType {
 /** 공통 항목별 값. 세부 주제가 쓰지 않는 항목은 비어 있다. */
 export type ItemValues = Partial<Record<CommonItem, number>>;
 
-export const PASSWORD_MIN_LENGTH = 4;
-export const PASSWORD_MAX_LENGTH = 100;
 export const RETRY_ADVICE_MAX_LENGTH = 2000;
 /** `기타` 기록: 경험 이름과 서술형 사전 예상·현실 */
 export const OTHER_TITLE_MAX_LENGTH = 60;

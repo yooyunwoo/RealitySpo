@@ -18,15 +18,16 @@ async function findTarget(body: unknown): Promise<RecordTarget> {
   return null;
 }
 
-/** 경험 기록 작성: 성공하면 고유 주소 식별자를 돌려준다. */
+/** 경험 기록 작성: 성공하면 고유 주소 식별자와 소유 키를 돌려준다. */
 export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request);
   try {
     const parsed = parseNewRecord(body, await findTarget(body));
     if (!parsed.ok) return errorResponse(400, parsed.errors);
 
-    const id = await createRecord(parsed.record);
-    return Response.json({ id }, { status: 201 });
+    // 소유 키는 이 응답에서 한 번만 준다. 브라우저가 저장해 두고 고치기·삭제할 때 보낸다.
+    const { id, ownerKey } = await createRecord(parsed.record);
+    return Response.json({ id, ownerKey }, { status: 201 });
   } catch (error) {
     return serverError("records:create", error);
   }
