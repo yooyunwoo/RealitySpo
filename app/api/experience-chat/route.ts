@@ -93,8 +93,14 @@ export async function POST(request: Request): Promise<Response> {
     const payload = await response.json();
     const output: unknown = JSON.parse(payload.choices?.[0]?.message?.content ?? "null");
     const result = output as { mode?: unknown; matchIds?: unknown; points?: unknown } | null;
-    if (result?.mode === "search") {
-      const ids = Array.isArray(result.matchIds) ? [...new Set(result.matchIds.filter((id): id is number => Number.isInteger(id) && id >= 1 && id <= records.length))].slice(0, 10) : [];
+    const searchRequested = /찾아|찾고|찾을|보여|검색/.test(question);
+    if (result?.mode === "search" || searchRequested) {
+      const pointIds = Array.isArray(result?.points) ? result.points.flatMap((point: unknown) => {
+        const ids = (point as { recordIds?: unknown } | null)?.recordIds;
+        return Array.isArray(ids) ? ids : [];
+      }) : [];
+      const selected = Array.isArray(result?.matchIds) && result.matchIds.length ? result.matchIds : pointIds;
+      const ids = [...new Set(selected.filter((id): id is number => Number.isInteger(id) && id >= 1 && id <= records.length))].slice(0, 10);
       const matches = ids.map((id) => ({ id: records[id - 1].id, title: evidence[id - 1].title, category: evidence[id - 1].category, subcategory: evidence[id - 1].subcategory }));
       return Response.json({ mode: "search", matches, points: [], sampleCount: ids.length, exampleCount: ids.filter((id) => /^\[(가상 )?예시\]/.test(evidence[id - 1].title)).length });
     }
