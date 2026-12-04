@@ -199,3 +199,17 @@ export function isSuggestionKind(value: unknown): value is SuggestionKind {
 export function recordTitle(record: { topic: { name: string } | null; other: OtherContent | null }): string {
   return record.topic?.name ?? record.other?.title ?? "기타";
 }
+
+/** 공개 기록 목록의 정렬. 숫자 항목 정렬은 현실 값 기준이고, 값이 없는 기록은 뒤로 간다. */
+export const RECORD_SORTS = [
+  { id: "latest", label: "최신순" },
+  { id: "oldest", label: "오래된순" },
+  { id: "cost", label: "비용 많은순" },
+  { id: "duration", label: "오래 걸린순" },
+  { id: "difficulty", label: "어려운순" },
+] as const;
+export type RecordSort = (typeof RECORD_SORTS)[number]["id"];
+
+export function isRecordSort(value: unknown): value is RecordSort {
+  return RECORD_SORTS.some((sort) => sort.id === value);
+}

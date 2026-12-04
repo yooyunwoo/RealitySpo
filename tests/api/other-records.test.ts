@@ -271,8 +271,8 @@ describe("제안", () => {
 });
 
 describe("기타 기록 목록", () => {
-  async function listedTitles(categoryId?: string): Promise<string[]> {
-    const response = await listOtherRecords(categoryId ? { categoryId } : {});
+  async function listedTitles(categoryId?: string, sort?: string): Promise<string[]> {
+    const response = await listOtherRecords({ categoryId, sort });
     expect(response.status).toBe(200);
     return (await response.json()).records.map((record: { other: { title: string } }) => record.other.title);
   }
@@ -313,5 +313,29 @@ describe("기타 기록 목록", () => {
 
   it("없는 카테고리는 거부된다", async () => {
     expect((await listOtherRecords({ categoryId: "no-such-category" })).status).toBe(400);
+  });
+
+  it("최신순·오래된순과 현실 값(비용·기간·난이도) 큰 순으로 정렬하고, 값이 없는 기록은 뒤로 간다", async () => {
+    const records = [
+      { title: "A", reality: { duration: 10, cost: 300, difficulty: 2 }, addedAt: "2026-01-01T00:00:00.000Z" },
+      { title: "B", reality: { duration: 30, difficulty: 5 }, addedAt: "2026-02-01T00:00:00.000Z" },
+      { title: "C", reality: { duration: 20, cost: 900, difficulty: 3 }, addedAt: "2026-03-01T00:00:00.000Z" },
+    ];
+    const db = await getDb();
+    for (const { title, reality, addedAt } of records) {
+      const id = await publishOther({ title, reality });
+      await db.execute({ sql: "UPDATE records SET reality_added_at = ? WHERE id = ?", args: [addedAt, id] });
+    }
+
+    expect(await listedTitles()).toEqual(["C", "B", "A"]);
+    expect(await listedTitles(undefined, "latest")).toEqual(["C", "B", "A"]);
+    expect(await listedTitles(undefined, "oldest")).toEqual(["A", "B", "C"]);
+    expect(await listedTitles(undefined, "cost")).toEqual(["C", "A", "B"]);
+    expect(await listedTitles(undefined, "duration")).toEqual(["B", "C", "A"]);
+    expect(await listedTitles(undefined, "difficulty")).toEqual(["B", "C", "A"]);
+  });
+
+  it("없는 정렬 방식은 거부된다", async () => {
+    expect((await listOtherRecords({ sort: "random" })).status).toBe(400);
   });
 });

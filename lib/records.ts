@@ -10,6 +10,7 @@ import {
   toKoreanDate,
   type CommonItem,
   type ItemValues,
+  type RecordSort,
   type OtherContent,
   type OwnerRecord,
   type PublicRecord,
@@ -413,13 +414,22 @@ export async function listPublicRecords(filter: PublicFilter): Promise<PublicRec
   return result.rows.map((row) => toPublicRecord(row, tags.get(String(row.id)) ?? []));
 }
 
-/** 공개된 `기타` 기록 목록 (최근에 현실이 추가된 순, 최대 PUBLIC_LIST_LIMIT건). categoryId가 null이면 모든 카테고리. */
-export async function listPublicOtherRecords(categoryId: string | null): Promise<PublicRecord[]> {
+/** 정렬별 ORDER BY 절. 숫자 항목은 현실 값이 없는 기록을 뒤로 보내고, 같으면 최신순이다. */
+const ORDER_BY: Record<RecordSort, string> = {
+  latest: "r.reality_added_at DESC, r.id",
+  oldest: "r.reality_added_at ASC, r.id",
+  cost: "r.reality_cost IS NULL, r.reality_cost DESC, r.reality_added_at DESC, r.id",
+  duration: "r.reality_duration IS NULL, r.reality_duration DESC, r.reality_added_at DESC, r.id",
+  difficulty: "r.reality_difficulty IS NULL, r.reality_difficulty DESC, r.reality_added_at DESC, r.id",
+};
+
+/** 공개된 `기타` 기록 목록 (기본은 최근에 현실이 추가된 순, 최대 PUBLIC_LIST_LIMIT건). categoryId가 null이면 모든 카테고리. */
+export async function listPublicOtherRecords(categoryId: string | null, sort: RecordSort = "latest"): Promise<PublicRecord[]> {
   const db = await getDb();
   const result = await db.execute({
     sql: `${RECORD_SELECT}
           WHERE ${IS_PUBLIC_RECORD} AND r.topic_id IS NULL AND (? IS NULL OR r.category_id = ?)
-          ORDER BY r.reality_added_at DESC, r.id LIMIT ${PUBLIC_LIST_LIMIT}`,
+          ORDER BY ${ORDER_BY[sort]} LIMIT ${PUBLIC_LIST_LIMIT}`,
     args: [categoryId, categoryId],
   });
   // `기타` 기록에는 조건 태그가 없다.

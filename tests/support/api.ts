@@ -92,9 +92,10 @@ export async function listPublicRecords(query: { topicId?: string; tags?: string
   return listPublicRecordsRoute(new Request(`${BASE}/api/public-records?${params}`));
 }
 
-export async function listOtherRecords(query: { categoryId?: string } = {}) {
+export async function listOtherRecords(query: { categoryId?: string; sort?: string } = {}) {
   const params = new URLSearchParams();
   if (query.categoryId) params.set("categoryId", query.categoryId);
+  if (query.sort) params.set("sort", query.sort);
   return otherRecordsRoute(new Request(`${BASE}/api/other-records?${params}`));
 }
 

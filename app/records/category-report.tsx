@@ -1,9 +1,10 @@
-// 카테고리 리포트 카드. 서버 컴포넌트.
-// AI가 비슷한 경험끼리 묶고 묶음마다 꼭 알아야 할 한 줄을 쓴다. 퍼센트는 서버가 센 값이다.
+"use client";
+// 카테고리 리포트 카드. 요약 버튼을 눌러야 AI가 비슷한 경험끼리 묶고 묶음마다 꼭 알아야 할 한 줄을 쓴다.
+// (누르기 전에는 생성기를 부르지 않는다.) 퍼센트는 서버가 센 값이다.
 // 한눈에 볼 핵심만 펼쳐 두고, 좋았던 점·아쉬웠던 점과 묶인 기록은 눌러서 본다.
-import { connection } from "next/server";
-import { guideFor } from "@/lib/category-guide";
-import { categoryReport, type ExperienceGroup, type ItemChange } from "@/lib/category-report";
+import { useState } from "react";
+import type { ReferenceLink } from "@/lib/category-guide";
+import type { CategoryReportResult, ExperienceGroup, ItemChange } from "@/lib/category-report";
 
 const WORDS: Record<ItemChange["item"], { more: string; same: string; less: string }> = {
   duration: { more: "예상보다 오래 걸림", same: "예상과 같음", less: "예상보다 빨리 끝남" },
@@ -74,38 +75,83 @@ function Group({ group }: { group: ExperienceGroup }) {
   );
 }
 
-export async function CategoryReport({ category }: { category: { id: string; name: string } }) {
-  await connection();
-  const result = await categoryReport(category);
-  const { links } = guideFor(category.id);
+type SummaryState =
+  | { kind: "idle" }
+  | { kind: "loading" }
+  | { kind: "error" }
+  | { kind: "done"; result: CategoryReportResult };
+
+function Summary({ result }: { result: CategoryReportResult }) {
+  if (result.status === "insufficient") {
+    return <p className="text-sm text-muted">공개 기록이 {result.minSampleSize}건 이상 모이면 요약할 수 있습니다.</p>;
+  }
+  if (result.status === "failed") return <p className="text-sm text-muted">지금은 요약을 만들지 못했습니다.</p>;
+  return (
+    <>
+      {result.groups.length === 0 ? (
+        <p className="text-sm text-muted">아직 비슷한 경험끼리 묶을 만큼 기록이 모이지 않았습니다.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {result.groups.map((group) => (
+            <Group key={group.name} group={group} />
+          ))}
+        </ul>
+      )}
+      {result.others.length > 0 && (
+        <p className="border-t border-line pt-3 text-xs text-muted">그 밖의 경험: {result.others.join(", ")}</p>
+      )}
+    </>
+  );
+}
+
+export function CategoryReport({
+  category,
+  count,
+  links,
+}: {
+  category: { id: string; name: string };
+  /** 이 카테고리의 공개 기록 수 */
+  count: number;
+  links: ReferenceLink[];
+}) {
+  const [state, setState] = useState<SummaryState>({ kind: "idle" });
+
+  async function summarize() {
+    setState({ kind: "loading" });
+    try {
+      const response = await fetch(`/api/category-reports?categoryId=${encodeURIComponent(category.id)}`);
+      if (!response.ok) throw new Error(String(response.status));
+      setState({ kind: "done", result: (await response.json()) as CategoryReportResult });
+    } catch {
+      setState({ kind: "error" });
+    }
+  }
 
   return (
     <section className="space-y-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
-      <header className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-bold">{category.name} 한눈에 보기</h2>
-        <span className="text-xs text-muted">공개 기록 {result.count}건 · AI 요약</span>
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-bold">{category.name} 한눈에 보기</h2>
+          <p className="text-xs text-muted">공개 기록 {count}건</p>
+        </div>
+        {state.kind !== "done" && (
+          <button
+            type="button"
+            onClick={summarize}
+            disabled={state.kind === "loading"}
+            className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+          >
+            {state.kind === "loading" ? "요약하는 중…" : "AI 요약 보기"}
+          </button>
+        )}
       </header>
 
-      {result.status === "insufficient" && (
-        <p className="text-sm text-muted">공개 기록이 {result.minSampleSize}건 이상 모이면 리포트가 만들어집니다.</p>
+      {state.kind === "idle" && (
+        <p className="text-sm text-muted">버튼을 누르면 AI가 비슷한 경험끼리 묶어 꼭 알아야 할 점을 정리합니다.</p>
       )}
-      {result.status === "failed" && <p className="text-sm text-muted">지금은 리포트를 만들지 못했습니다.</p>}
-      {result.status === "ready" && (
-        <>
-          {result.groups.length === 0 ? (
-            <p className="text-sm text-muted">아직 비슷한 경험끼리 묶을 만큼 기록이 모이지 않았습니다.</p>
-          ) : (
-            <ul className="divide-y divide-line">
-              {result.groups.map((group) => (
-                <Group key={group.name} group={group} />
-              ))}
-            </ul>
-          )}
-          {result.others.length > 0 && (
-            <p className="border-t border-line pt-3 text-xs text-muted">그 밖의 경험: {result.others.join(", ")}</p>
-          )}
-        </>
-      )}
+      {state.kind === "loading" && <p className="text-sm text-muted">기록을 읽고 요약하고 있습니다. 잠시만 기다려 주세요.</p>}
+      {state.kind === "error" && <p className="text-sm text-muted">요약을 불러오지 못했습니다. 다시 눌러 주세요.</p>}
+      {state.kind === "done" && <Summary result={state.result} />}
       {links.length > 0 && (
         <div className="border-t border-line pt-4">
           <h3 className="mb-2 text-sm font-bold">참고하면 좋은 곳</h3>
@@ -128,8 +174,4 @@ export async function CategoryReport({ category }: { category: { id: string; nam
       )}
     </section>
   );
-}
-
-export function CategoryReportLoading() {
-  return <p className="rounded-2xl border border-line bg-card p-4 text-sm text-muted sm:p-6">리포트를 만드는 중…</p>;
 }
