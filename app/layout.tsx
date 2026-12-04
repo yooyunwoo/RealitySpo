@@ -25,12 +25,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Link href="/records" className="py-2 text-sm font-medium hover:underline">
                 공개 기록
               </Link>
-              <Link
+              {/* 같은 작성 페이지에서도 저장 완료 상태를 초기화하려고 문서를 다시 연다. */}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a
                 href="/records/new"
                 className="rounded-full bg-ink px-4 py-2 text-sm font-medium text-paper hover:opacity-90"
               >
                 경험 기록 쓰기
-              </Link>
+              </a>
             </div>
           </nav>
         </header>

@@ -403,6 +403,11 @@ function Created({ id, retrospective }: { id: string; retrospective: boolean }) 
         <Link href="/" className="rounded-full border border-ink px-5 py-2.5 font-medium hover:bg-ink hover:text-paper">
           처음으로
         </Link>
+        {/* 저장 완료 후에는 새 작성 화면으로 다시 연다. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a href="/records/new" className="rounded-full border border-ink px-5 py-2.5 font-medium hover:bg-ink hover:text-paper">
+          새 기록 쓰기
+        </a>
       </div>
     </div>
   );
