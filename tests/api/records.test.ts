@@ -49,7 +49,7 @@ describe("경험 기록 작성", () => {
     const { record } = await response.json();
     expect(record).toMatchObject({
       id,
-      category: { id: "dev-digital", name: "개발·디지털 만들기" },
+      category: { id: "dev-digital", name: "개발·디지털" },
       topic: { id: FIRST_TOPIC_ID, name: "첫 바이브 코딩 웹앱 프로젝트" },
       writingType: "retrospective",
       expectation: { duration: 3, cost: 0, difficulty: 2 },

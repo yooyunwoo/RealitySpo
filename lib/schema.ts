@@ -105,7 +105,7 @@ type Seed = {
 };
 
 const FIRST_TOPIC: Seed = {
-  category: { id: "dev-digital", name: "개발·디지털 만들기", sortOrder: 20 },
+  category: { id: "dev-digital", name: "개발·디지털", sortOrder: 20 },
   topic: {
     id: "first-vibe-coding-webapp",
     name: "첫 바이브 코딩 웹앱 프로젝트",
@@ -189,6 +189,10 @@ const CATEGORIES_WITHOUT_TOPICS: Seed["category"][] = [
 
 export const SEED_STATEMENTS: InStatement[] = [
   ...seedStatements(FIRST_TOPIC),
+  {
+    sql: "UPDATE categories SET name = ? WHERE id = ? AND name = ?",
+    args: ["개발·디지털", "dev-digital", "개발·디지털 만들기"],
+  },
   ...CATEGORIES_WITHOUT_TOPICS.map((category) => ({
     sql: "INSERT OR IGNORE INTO categories (id, name, sort_order) VALUES (?, ?, ?)",
     args: [category.id, category.name, category.sortOrder],

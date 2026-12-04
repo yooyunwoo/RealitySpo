@@ -46,7 +46,7 @@ describe("경험 카테고리", () => {
     const { categories } = await (await getCatalog()).json();
     expect(categories.map((category: { name: string }) => category.name)).toEqual([
       "학업·진로·직장",
-      "개발·디지털 만들기",
+      "개발·디지털",
       "주거·독립",
       "여행·이동",
       "취미·문화",
