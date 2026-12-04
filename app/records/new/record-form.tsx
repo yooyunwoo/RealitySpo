@@ -295,7 +295,7 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
           collapseOptionalNumbers
           showRequiredError={attempted}
         />
-        <TextArea label="어떨 거라 예상했나요?" value={expectationText} onChange={setExpectationText} hint="예: 일주일이면 끝날 것 같아요." showError={attempted} />
+        <TextArea label="어떨 거라 예상했나요?" value={expectationText} onChange={setExpectationText} placeholder="예: 일주일이면 끝날 것 같아요." showError={attempted} />
       </Part>}
       {retrospective && (
         <Part title="현실" tone="text-accent">
@@ -318,7 +318,6 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
               max={ANSWER_MAX_LENGTH}
               rows={2}
               placeholder={guide.answerExamples[index]}
-              hint={guide.answerExamples[index]}
               showError={attempted}
               onChange={(value) => setAnswers(answers.map((answer, i) => (i === index ? value : answer)))}
             />
@@ -362,7 +361,6 @@ function TextArea({
   max = OTHER_TEXT_MAX_LENGTH,
   rows = 4,
   placeholder,
-  hint,
   showError = false,
 }: {
   label: string;
@@ -371,13 +369,11 @@ function TextArea({
   max?: number;
   rows?: number;
   placeholder?: string;
-  hint?: string;
   showError?: boolean;
 }) {
   return (
     <label className="block">
       <span className="text-sm font-medium">{label}</span>
-      {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
       <textarea
         value={value}
         onChange={(event) => onChange(event.target.value)}
