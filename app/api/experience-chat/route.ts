@@ -1,5 +1,6 @@
 import { listPublicOtherRecords } from "@/lib/records";
 import { errorResponse, serverError } from "@/lib/http";
+import { allSubcategories, isSubcategory } from "@/lib/subcategories";
 
 type Evidence = { id: number; title: string; category: string; subcategory: string | null; answers: string[]; advice: string | null };
 
@@ -11,8 +12,46 @@ export async function POST(request: Request): Promise<Response> {
   const history = (body as { previousQuestions?: unknown } | null)?.previousQuestions;
   const previousQuestions = Array.isArray(history) ? history.filter((item): item is string => typeof item === "string" && item.length <= 300).slice(-3) : [];
   try {
-    const records = await listPublicOtherRecords(null);
-    if (!records.length) return Response.json({ mode: "search", matches: [], points: [], sampleCount: 0, exampleCount: 0 });
+    const availableRecords = await listPublicOtherRecords(null);
+    const empty = { mode: "answer", matches: [], points: [], sampleCount: 0, exampleCount: 0 };
+    if (!availableRecords.length) return Response.json(empty);
+    const key = process.env.OPENAI_API_KEY;
+    if (!key) throw new Error("AI 설정이 없습니다.");
+    // 먼저 질문의 분야를 분류하고, 해당 분야의 기록만 다음 단계에 전달한다.
+    const classification = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
+        temperature: 0,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: "질문의 주제에 직접 해당하는 카테고리와 세부 분류만 주어진 목록에서 선택하세요. 어떤 주제를 물었는지 알 수 없으면 groups를 빈 배열로 두세요. 세부 분류를 특정할 수 있으면 관련된 분류만 subcategories 배열에 넣고, 넓은 카테고리 전체를 물을 때만 빈 배열을 사용하세요. 팀플은 학업의 팀플 또는 개발의 팀 프로젝트이며, 집 계약이나 여행이 아닙니다. 취업은 취업 준비와 면접에 관련될 수 있습니다. 이전 질문은 현재 질문이 불완전할 때만 문맥으로 사용하세요. JSON: {\"groups\":[{\"categoryId\":\"id\",\"subcategories\":[\"이름\"]}]}" },
+          { role: "user", content: JSON.stringify({ question, previousQuestions, categories: allSubcategories() }) },
+        ],
+      }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!classification.ok) throw new Error(`분류 응답 ${classification.status}`);
+    const classificationPayload = await classification.json();
+    const classified: unknown = JSON.parse(classificationPayload.choices?.[0]?.message?.content ?? "null");
+    const rawGroups = (classified as { groups?: unknown } | null)?.groups;
+    if (!Array.isArray(rawGroups)) throw new Error("분류 응답 형식 오류");
+    const categories = allSubcategories();
+    const groups = rawGroups.flatMap((group: unknown) => {
+      if (!group || typeof group !== "object") return [];
+      const { categoryId, subcategories } = group as { categoryId?: unknown; subcategories?: unknown };
+      if (typeof categoryId !== "string" || !Object.hasOwn(categories, categoryId) || !Array.isArray(subcategories)) return [];
+      const valid = subcategories.filter((item): item is string => isSubcategory(categoryId, item));
+      if (subcategories.length && !valid.length) return [];
+      return [{ categoryId, subcategories: valid }];
+    });
+    // 팀플이라는 구체적 질문을 넓은 분야로 오인해 다른 경험을 끼워 넣지 않도록 한다.
+    const teamQuestion = /팀\s*(플|프로젝트|과제|활동)/.test(question);
+    const records = availableRecords.filter((record) => teamQuestion
+      ? (record.category.id === "study-career-work" && record.subcategory === "팀플") || (record.category.id === "dev-digital" && record.subcategory === "팀 프로젝트")
+      : groups.some((group) => group.categoryId === record.category.id && (!group.subcategories.length || (record.subcategory && group.subcategories.includes(record.subcategory)))));
+    if (!records.length) return Response.json(empty);
     const evidence: Evidence[] = records.map((record, index) => ({
       id: index + 1,
       title: record.other?.title ?? "",
@@ -21,8 +60,6 @@ export async function POST(request: Request): Promise<Response> {
       answers: record.other?.answers.map(({ answer }) => answer) ?? [],
       advice: record.retryAdvice,
     }));
-    const key = process.env.OPENAI_API_KEY;
-    if (!key) throw new Error("AI 설정이 없습니다.");
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
