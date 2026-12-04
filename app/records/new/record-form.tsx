@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ItemInputs, toValues, type ItemDraft } from "@/app/components/item-inputs";
 import { guideFor, guideItemMap } from "@/lib/category-guide";
 import { rememberRecord } from "@/lib/recent-records";
@@ -29,7 +29,10 @@ function Part({ title, tone, children }: { title: string; tone: string; children
 
 /** 경험 기록 쓰기: 카테고리를 고르고, 경험 이름과 사전 예상·현실을 글로 남긴다. */
 export function RecordForm({ categories }: { categories: Category[] }) {
-  const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
+  const [categoryId, setCategoryId] = useState("");
+  const [recommendation, setRecommendation] = useState("");
+  const [recommending, setRecommending] = useState(false);
+  const recommendationRequest = useRef(0);
   const [writingType, setWritingType] = useState<WritingType>("pre-record");
   const [title, setTitle] = useState("");
   const [expectation, setExpectation] = useState<ItemDraft>({});
@@ -49,8 +52,42 @@ export function RecordForm({ categories }: { categories: Category[] }) {
   const items = guide.items.map((entry) => entry.item);
   const labels = guideItemMap(categoryId);
 
+  async function recommendCategory() {
+    const requestId = ++recommendationRequest.current;
+    setRecommending(true);
+    setRecommendation("");
+    try {
+      const response = await fetch("/api/category-recommendation", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: title.trim() }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error("추천 실패");
+      if (requestId !== recommendationRequest.current) return;
+      const category = categories.find((item) => item.id === result.categoryId);
+      if (!category) throw new Error("추천 실패");
+      setCategoryId(category.id);
+      setRecommendation(`AI가 '${category.name}'을 추천했어요. 다른 카테고리로 바꿀 수 있어요.`);
+    } catch {
+      if (requestId === recommendationRequest.current) setRecommendation("추천을 받지 못했어요. 아래에서 직접 골라 주세요.");
+    } finally {
+      if (requestId === recommendationRequest.current) setRecommending(false);
+    }
+  }
+
+  function invalidateRecommendation() {
+    recommendationRequest.current += 1;
+    setRecommending(false);
+    setRecommendation("");
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (!categoryId) {
+      setErrors(["카테고리를 골라 주세요."]);
+      return;
+    }
     setSubmitting(true);
     setErrors([]);
     try {
@@ -91,6 +128,24 @@ export function RecordForm({ categories }: { categories: Category[] }) {
 
   return (
     <form onSubmit={submit} className="space-y-6 rounded-2xl border border-line bg-card p-4 sm:p-6">
+      <div className="space-y-2">
+        <label className="block">
+          <span className="text-sm font-medium">경험 이름</span>
+          <input
+            value={title}
+            onChange={(event) => { setTitle(event.target.value); invalidateRecommendation(); }}
+            maxLength={OTHER_TITLE_MAX_LENGTH}
+            required
+            placeholder="예: 첫 자취방 구하기, 혼자 해외여행"
+            className={FIELD}
+          />
+        </label>
+        <button type="button" onClick={recommendCategory} disabled={!title.trim() || recommending} className="rounded-full border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-paper disabled:opacity-50">
+          {recommending ? "추천하는 중…" : "AI로 카테고리 추천받기"}
+        </button>
+        {recommendation && <p role="status" className="text-sm text-muted">{recommendation}</p>}
+      </div>
+
       <fieldset>
         <legend className="text-sm font-medium">카테고리</legend>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -105,9 +160,11 @@ export function RecordForm({ categories }: { categories: Category[] }) {
                   type="radio"
                   name="category"
                   checked={checked}
+                  required
                   onChange={() => {
                     // 카테고리마다 숫자 항목과 질문이 다르므로 입력한 숫자는 비운다.
                     setCategoryId(category.id);
+                    invalidateRecommendation();
                     setExpectation({});
                     setReality({});
                   }}
@@ -119,18 +176,6 @@ export function RecordForm({ categories }: { categories: Category[] }) {
           })}
         </div>
       </fieldset>
-
-      <label className="block">
-        <span className="text-sm font-medium">경험 이름</span>
-        <input
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          maxLength={OTHER_TITLE_MAX_LENGTH}
-          required
-          placeholder={guide.titleExample}
-          className={FIELD}
-        />
-      </label>
 
       <fieldset>
         <legend className="text-sm font-medium">언제 쓰나요?</legend>
