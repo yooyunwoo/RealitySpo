@@ -172,7 +172,9 @@ export function parseNewRecord(body: unknown, target: RecordTarget): ParseResult
 
   if (target.kind === "topic") {
     const { topic } = target;
-    expectation = parseItemValues(body.expectation, topic, "사전 예상", errors);
+    if (writingType === "pre-record" || present(body.expectation)) {
+      expectation = parseItemValues(body.expectation, topic, "사전 예상", errors);
+    }
     if (writingType === "retrospective") {
       reality = parseItemValues(body.reality, topic, "현실", errors);
     } else if (present(body.reality)) {
@@ -189,7 +191,9 @@ export function parseNewRecord(body: unknown, target: RecordTarget): ParseResult
       errors.push("기타 기록에는 조건 태그가 없습니다.");
     }
     const title = parseText(body.title, "어떤 경험인지", OTHER_TITLE_MAX_LENGTH, errors);
-    const expectationText = parseText(body.expectationText, "사전 예상", OTHER_TEXT_MAX_LENGTH, errors);
+    const expectationText = writingType === "retrospective" && !present(body.expectationText)
+      ? ""
+      : parseText(body.expectationText, "사전 예상", OTHER_TEXT_MAX_LENGTH, errors);
     let realityText: string | null = null;
     let answers: { question: string; answer: string }[] = [];
     if (writingType === "retrospective") {

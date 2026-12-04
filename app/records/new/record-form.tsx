@@ -33,10 +33,8 @@ export function RecordForm({ categories }: { categories: Category[] }) {
   const [writingType, setWritingType] = useState<WritingType>("pre-record");
   const [title, setTitle] = useState("");
   const [expectation, setExpectation] = useState<ItemDraft>({});
-  const [retrospectiveExpectation, setRetrospectiveExpectation] = useState<ItemDraft>({});
   const [reality, setReality] = useState<ItemDraft>({});
   const [expectationText, setExpectationText] = useState("");
-  const [retrospectiveExpectationText, setRetrospectiveExpectationText] = useState("");
   const [answers, setAnswers] = useState<string[]>(["", ""]);
   const [retryAdvice, setRetryAdvice] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
@@ -63,8 +61,8 @@ export function RecordForm({ categories }: { categories: Category[] }) {
           categoryId,
           writingType,
           title,
-          expectation: toValues(retrospective ? retrospectiveExpectation : expectation, items),
-          expectationText: retrospective ? retrospectiveExpectationText : expectationText,
+          expectation: retrospective ? undefined : toValues(expectation, items),
+          expectationText: retrospective ? undefined : expectationText,
           reality: retrospective ? toValues(reality, items) : undefined,
           answers: retrospective ? answers : undefined,
           retryAdvice: retrospective ? retryAdvice : undefined,
@@ -111,7 +109,6 @@ export function RecordForm({ categories }: { categories: Category[] }) {
                     // 카테고리마다 숫자 항목과 질문이 다르므로 입력한 숫자는 비운다.
                     setCategoryId(category.id);
                     setExpectation({});
-                    setRetrospectiveExpectation({});
                     setReality({});
                   }}
                   className="sr-only"
@@ -173,19 +170,6 @@ export function RecordForm({ categories }: { categories: Category[] }) {
         <TextArea label="어떨 거라 예상했나요?" value={expectationText} onChange={setExpectationText} />
       </Part>}
       {retrospective && (
-        <>
-        <Part title="회고: 당시 예상" tone="text-expect">
-          <ItemInputs
-            name="retrospective-expectation"
-            items={items}
-            labels={labels}
-            draft={retrospectiveExpectation}
-            onChange={setRetrospectiveExpectation}
-            tone="expect"
-            optionalNumbers
-          />
-          <TextArea label="경험하기 전에 어떨 거라 예상했나요?" value={retrospectiveExpectationText} onChange={setRetrospectiveExpectationText} />
-        </Part>
         <Part title="현실" tone="text-accent">
           <ItemInputs
             name="reality"
@@ -218,7 +202,6 @@ export function RecordForm({ categories }: { categories: Category[] }) {
             />
           </label>
         </Part>
-        </>
       )}
 
       {errors.length > 0 && (

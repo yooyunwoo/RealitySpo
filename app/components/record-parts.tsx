@@ -46,15 +46,29 @@ export function ComparisonTable({
   expectation,
   reality,
   labels,
+  realityOnly = false,
 }: {
   items: CommonItem[];
   expectation: ItemValues;
   reality: ItemValues | null;
   /** 카테고리마다 다른 항목 이름·단위 */
   labels?: Labels;
+  realityOnly?: boolean;
 }) {
   const label = (item: CommonItem) => labels?.[item]?.label ?? COMMON_ITEM_INFO[item].label;
   const unit = (item: CommonItem) => labels?.[item]?.unit;
+  if (realityOnly) {
+    return (
+      <dl className="space-y-2 rounded-2xl border border-line bg-card p-4 text-sm">
+        {items.map((item) => (
+          <div key={item} className="flex justify-between gap-3">
+            <dt className="font-medium">{label(item)}</dt>
+            <dd>{valueText(reality, item, unit(item))}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
   return (
     <>
       <ul className="divide-y divide-line rounded-2xl border border-line bg-card sm:hidden">
@@ -107,10 +121,10 @@ export function ComparisonTable({
 export function TextComparison({ other }: { other: OtherContent }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <section className="rounded-2xl border border-line bg-card p-4 sm:p-5">
+      {other.expectationText && <section className="rounded-2xl border border-line bg-card p-4 sm:p-5">
         <h3 className="mb-1 text-sm font-bold text-expect">사전 예상</h3>
         <p className="whitespace-pre-wrap text-sm">{other.expectationText}</p>
-      </section>
+      </section>}
       <section className="rounded-2xl border border-line bg-card p-4 sm:p-5">
         <h3 className="mb-1 text-sm font-bold text-accent">현실</h3>
         {other.answers.length === 0 && !other.realityText && <p className="text-sm text-muted">아직 추가하지 않았습니다.</p>}
@@ -140,8 +154,10 @@ export function RecordComparison({
     other: OtherContent | null;
     expectation: ItemValues;
     reality: ItemValues | null;
+    writingType: "pre-record" | "retrospective";
   };
 }) {
+  const realityOnly = record.writingType === "retrospective" && Object.keys(record.expectation).length === 0;
   if (record.other) {
     const items = guideFor(record.category.id)
       .items.map(({ item }) => item)
@@ -154,13 +170,14 @@ export function RecordComparison({
             expectation={record.expectation}
             reality={record.reality}
             labels={guideItemMap(record.category.id)}
+            realityOnly={realityOnly}
           />
         )}
         <TextComparison other={record.other} />
       </div>
     );
   }
-  return <ComparisonTable items={record.topic?.items ?? []} expectation={record.expectation} reality={record.reality} />;
+  return <ComparisonTable items={record.topic?.items ?? []} expectation={record.expectation} reality={record.reality} realityOnly={realityOnly} />;
 }
 
 /** 이 기록이 속한 카테고리의 리포트로 */

@@ -54,6 +54,7 @@ describe("경험 카테고리", () => {
       "관계·커뮤니티",
       "건강·운동·웰빙",
       "행정·서비스 이용",
+      "기타",
     ]);
     const housing = categories.find((category: { id: string }) => category.id === OTHER_CATEGORY_ID);
     expect(housing.topics).toEqual([]);

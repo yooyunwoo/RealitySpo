@@ -184,6 +184,7 @@ const CATEGORIES_WITHOUT_TOPICS: Seed["category"][] = [
   { id: "relationships-community", name: "관계·커뮤니티", sortOrder: 70 },
   { id: "health-fitness-wellbeing", name: "건강·운동·웰빙", sortOrder: 80 },
   { id: "admin-services", name: "행정·서비스 이용", sortOrder: 90 },
+  { id: "other", name: "기타", sortOrder: 100 },
 ];
 
 export const SEED_STATEMENTS: InStatement[] = [

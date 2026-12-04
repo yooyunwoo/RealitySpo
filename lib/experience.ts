@@ -75,7 +75,7 @@ export const WRITING_TYPE_INFO: Record<WritingType, { label: string; description
   },
   retrospective: {
     label: "회고 작성형",
-    description: "경험 후: 예상과 현실을 한 번에",
+    description: "경험 후: 실제 경험을 기록",
   },
 };
 

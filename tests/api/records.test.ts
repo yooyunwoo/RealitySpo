@@ -90,10 +90,9 @@ describe("경험 기록 작성", () => {
     expect((await errorsOf(response)).join()).toContain("현실");
   });
 
-  it("회고 작성형은 사전 예상이 없으면 거부된다", async () => {
+  it("회고 작성형은 사전 예상 없이 저장할 수 있다", async () => {
     const response = await createRecord(retrospectiveBody({ expectation: undefined }));
-    expect(response.status).toBe(400);
-    expect((await errorsOf(response)).join()).toContain("사전 예상");
+    expect(response.status).toBe(201);
   });
 
   it("사전 기록형은 작성할 때 현실을 넣을 수 없다", async () => {
