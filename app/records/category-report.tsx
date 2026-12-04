@@ -71,6 +71,7 @@ function Group({ group, index }: { group: ExperienceGroup; index: number }) {
     { kind: "helpful", title: "도움이 된 방법" },
     { kind: "difference", title: "경험이 달랐어요" },
   ];
+  const hasResponses = group.insights.some((insight) => insight.kind !== "checklist");
   return (
     <li>
       <div className="space-y-4">
@@ -87,10 +88,14 @@ function Group({ group, index }: { group: ExperienceGroup; index: number }) {
           <details className="text-sm"><summary className="cursor-pointer font-medium underline underline-offset-4">범위와 응답 수 보기</summary><div className="mt-3 space-y-2 text-xs leading-relaxed text-muted">{group.actualStats.map((stat) => <p key={stat.item}>실제 {stat.label}: {formatNumber(stat.min)}~{formatNumber(stat.max)}{stat.unit} · {stat.count}건{stat.distribution && <> <br />1~5점 자기평가: {stat.distribution.map((count, index) => `${index + 1}점 ${count}건`).join(" · ")}</>}</p>)}</div></details>
         </> : <p className="text-sm text-muted">실제 수치를 요약할 기록이 아직 부족해요.</p>}
         <Checklist name={group.name} points={group.insights.filter((insight) => insight.kind === "checklist").slice(0, 3).map((insight) => insight.text)} />
+        {hasResponses && <div className="space-y-4 border-t border-line pt-4">
+        <div><h4 className="text-sm font-bold">사람들의 응답 요약</h4><p className="mt-1 text-xs text-muted">AI가 각 내용과 연결한 공개 기록 수예요.</p></div>
         {sections.map(({ kind, title }) => {
           const points = group.insights.filter((insight) => insight.kind === kind).slice(0, 3);
-          return points.length ? <section key={kind} className="border-t border-line pt-4"><h4 className="text-sm font-bold">{title}</h4><ul className="mt-2 list-disc space-y-2 pl-5">{points.map((point, index) => <li key={`${kind}-${index}`} className="text-sm leading-relaxed">{point.text}</li>)}</ul></section> : null;
+          return points.length ? <section key={kind}><h5 className="text-sm font-bold">{title}</h5><ul className="mt-2 space-y-2">{points.map((point, index) => <li key={`${kind}-${index}`} className="text-sm leading-relaxed"><span className="font-medium text-accent">기록 {point.sources.length}건</span> · {point.text}</li>)}</ul></section> : null;
         })}
+        </div>}
+        {!hasResponses && group.insights.length > 0 && <p className="text-xs text-muted">이 경험에 대한 응답 요약은 아직 충분하지 않아요.</p>}
         {group.insights.length === 0 && <div className="space-y-4 border-t border-line pt-4"><Points title="이렇게 해 보세요" points={group.tips} tone="text-ink" /><Points title="아쉬웠던 점" points={group.bad} tone="text-accent" /></div>}
         {group.changes.length > 0 && <details className="border-t border-line pt-4 text-sm"><summary className="cursor-pointer font-medium">경험 전 예상과 실제 비교</summary><div className="mt-2 space-y-1 text-xs text-muted">{group.changes.map((change) => <p key={change.item}>{headline(change)}</p>)}</div></details>}
       </div>
