@@ -134,8 +134,8 @@ export function TextComparison({ other, embedded = false }: { other: OtherConten
           <dl className="space-y-4 text-sm">
             {other.answers.map(({ question, answer }) => (
               <div key={question}>
-                <dt className="font-medium text-muted">{question}</dt>
-                <dd className="mt-1 whitespace-pre-wrap leading-relaxed">{answer}</dd>
+                <dt className="text-xs font-medium leading-relaxed text-muted">{question}</dt>
+                <dd className="mt-1.5 whitespace-pre-wrap text-base font-medium leading-relaxed text-ink">{answer}</dd>
               </div>
             ))}
           </dl>

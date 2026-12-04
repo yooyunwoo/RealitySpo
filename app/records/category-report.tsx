@@ -4,7 +4,6 @@
 // 한눈에 볼 핵심만 펼쳐 두고, 좋았던 점·아쉬웠던 점과 묶인 기록은 눌러서 본다.
 // 기록에 이름이 나온 가게·서비스가 있으면 그 사이트를 함께 걸어 준다 (없으면 그 자리를 아예 비운다).
 import { useState } from "react";
-import Link from "next/link";
 import type { CategoryReportResult, ExperienceGroup, Insight, ItemChange, Place } from "@/lib/category-report";
 
 const WORDS: Record<ItemChange["item"], { more: string; same: string; less: string }> = {
@@ -55,11 +54,10 @@ function Group({ group }: { group: ExperienceGroup }) {
         </> : <p className="text-sm text-muted">실제 수치를 요약할 기록이 아직 부족해요.</p>}
         {sections.map(({ kind, title }) => {
           const points = group.insights.filter((insight) => insight.kind === kind).slice(0, 3);
-          return points.length ? <section key={kind} className="border-t border-line pt-4"><h4 className="text-sm font-bold">{title}</h4><ul className="mt-2 space-y-3">{points.map((point, index) => <li key={`${kind}-${index}`} className="text-sm leading-relaxed"><p>{point.text}</p><details className="mt-1 text-xs text-muted"><summary className="cursor-pointer underline underline-offset-4">관련 기록 {point.sources.length}건 보기</summary><ul className="mt-2 space-y-2">{point.sources.map((source) => <li key={source.id}><Link href={`/records/${source.id}`} className="font-medium text-ink underline underline-offset-4">{source.title}</Link><p className="mt-1 whitespace-pre-wrap">“{source.quote}”</p></li>)}</ul></details></li>)}</ul></section> : null;
+          return points.length ? <section key={kind} className="border-t border-line pt-4"><h4 className="text-sm font-bold">{title}</h4><ul className="mt-2 list-disc space-y-2 pl-5">{points.map((point, index) => <li key={`${kind}-${index}`} className="text-sm leading-relaxed">{point.text}</li>)}</ul></section> : null;
         })}
-        {group.insights.length === 0 && <div className="space-y-4 border-t border-line pt-4"><Points title="이렇게 해 보세요" points={group.tips} tone="text-ink" /><Points title="아쉬웠던 점" points={group.bad} tone="text-accent" /><p className="text-xs text-muted">아래에서 묶인 기록을 직접 확인해 주세요.</p></div>}
+        {group.insights.length === 0 && <div className="space-y-4 border-t border-line pt-4"><Points title="이렇게 해 보세요" points={group.tips} tone="text-ink" /><Points title="아쉬웠던 점" points={group.bad} tone="text-accent" /></div>}
         {group.changes.length > 0 && <details className="border-t border-line pt-4 text-sm"><summary className="cursor-pointer font-medium">경험 전 예상과 실제 비교</summary><div className="mt-2 space-y-1 text-xs text-muted">{group.changes.map((change) => <p key={change.item}>{headline(change)}</p>)}</div></details>}
-        <details className="border-t border-line pt-4 text-sm"><summary className="cursor-pointer font-medium">기록 {group.count}건 살펴보기</summary><ul className="mt-2 space-y-2">{group.sourceRecords.map((record) => <li key={record.id}><Link href={`/records/${record.id}`} className="underline underline-offset-4">{record.title}</Link></li>)}</ul></details>
       </div>
     </li>
   );
