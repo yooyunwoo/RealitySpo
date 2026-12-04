@@ -141,17 +141,21 @@ function Summary({ result }: { result: CategoryReportResult }) {
 export function CategoryReport({
   category,
   count,
+  subcategory,
 }: {
   category: { id: string; name: string };
   /** 이 카테고리의 공개 기록 수 */
   count: number;
+  subcategory: string | null;
 }) {
   const [state, setState] = useState<SummaryState>({ kind: "idle" });
 
   async function summarize() {
     setState({ kind: "loading" });
     try {
-      const response = await fetch(`/api/category-reports?categoryId=${encodeURIComponent(category.id)}`);
+      const query = new URLSearchParams({ categoryId: category.id });
+      if (subcategory) query.set("subcategory", subcategory);
+      const response = await fetch(`/api/category-reports?${query}`);
       if (!response.ok) throw new Error(String(response.status));
       setState({ kind: "done", result: (await response.json()) as CategoryReportResult });
     } catch {
@@ -163,7 +167,7 @@ export function CategoryReport({
     <section className="space-y-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-bold">{category.name} 한눈에 보기</h2>
+          <h2 className="text-lg font-bold">{subcategory ?? category.name} 한눈에 보기</h2>
           <p className="text-xs text-muted">공개 기록 {count}건</p>
         </div>
         {state.kind !== "done" && (

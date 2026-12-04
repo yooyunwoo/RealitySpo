@@ -407,8 +407,8 @@ function generateCached(input: CategoryReportInput): Promise<GeneratedGroup[]> {
 // ---------------------------------------------------------------------------
 
 /** 한 카테고리의 리포트. 공개 기록이 최소 표본 수보다 적으면 생성기를 부르지 않는다. */
-export async function categoryReport(category: { id: string; name: string }): Promise<CategoryReportResult> {
-  const records = (await listPublicOtherRecords(category.id)).slice(0, MAX_RECORDS);
+export async function categoryReport(category: { id: string; name: string }, subcategory: string | null = null): Promise<CategoryReportResult> {
+  const records = (await listPublicOtherRecords(category.id, "latest", subcategory)).slice(0, MAX_RECORDS);
   const needed = minSampleSize();
   if (records.length < needed) return { status: "insufficient", count: records.length, minSampleSize: needed };
   const guide = guideFor(category.id);

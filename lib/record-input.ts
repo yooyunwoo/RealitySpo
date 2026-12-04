@@ -1,6 +1,7 @@
 // 새 경험 기록 요청을 검사한다. DB에 접근하지 않는 순수 함수다.
 import { guideFor } from "./category-guide";
 import { containsProfanity } from "./content-filter";
+import { isSubcategory } from "./subcategories";
 import {
   ANSWER_MAX_LENGTH,
   COMMON_ITEM_INFO,
@@ -18,6 +19,7 @@ import {
 /** 검사를 통과한 새 경험 기록 */
 export type NewRecord = {
   categoryId: string;
+  subcategory: string | null;
   /** `기타` 기록이면 null */
   topic: Topic | null;
   writingType: WritingType;
@@ -218,11 +220,15 @@ export function parseNewRecord(body: unknown, target: RecordTarget): ParseResult
     }
   }
 
+  const categoryId = target.kind === "topic" ? target.topic.categoryId : target.categoryId;
+  const subcategory = body.subcategory == null || body.subcategory === "" ? null : body.subcategory;
+  if (subcategory !== null && !isSubcategory(categoryId, subcategory)) errors.push("세부 카테고리를 확인해 주세요.");
   if (errors.length > 0) return { ok: false, errors };
   return {
     ok: true,
     record: {
-      categoryId: target.kind === "topic" ? target.topic.categoryId : target.categoryId,
+      categoryId,
+      subcategory: typeof subcategory === "string" ? subcategory : null,
       topic: target.kind === "topic" ? target.topic : null,
       writingType,
       expectation,

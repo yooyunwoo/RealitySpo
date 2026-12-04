@@ -7,6 +7,7 @@ import { RECORD_SORTS, isRecordSort } from "@/lib/experience";
 import { CategoryReport } from "./category-report";
 import { MobileFilters } from "./mobile-filters";
 import { countPublicOtherRecords, listPublicOtherRecords } from "@/lib/records";
+import { isSubcategory, subcategoriesFor } from "@/lib/subcategories";
 
 export const metadata: Metadata = { title: "다른 사람들의 현실 · 현실스포" };
 
@@ -24,9 +25,11 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
   const categories = await getCatalog();
   // 없는 카테고리면 전체를 보여 준다.
   const category = categories.find((candidate) => candidate.id === requested) ?? null;
+  const requestedSubcategory = first(params.subcategory);
+  const subcategory = category && isSubcategory(category.id, requestedSubcategory) ? requestedSubcategory : null;
 
   const [records, counts] = await Promise.all([
-    listPublicOtherRecords(category?.id ?? null, sort),
+    listPublicOtherRecords(category?.id ?? null, sort, subcategory),
     countPublicOtherRecords(),
   ]);
   const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
@@ -34,6 +37,7 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
   const hrefFor = (categoryId: string | null, nextSort: string) => {
     const query = new URLSearchParams();
     if (categoryId) query.set("categoryId", categoryId);
+    if (categoryId === category?.id && subcategory) query.set("subcategory", subcategory);
     if (nextSort !== "latest") query.set("sort", nextSort);
     const text = query.toString();
     return text ? `/records?${text}` : "/records";
@@ -41,7 +45,7 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
 
   return (
     <div className="space-y-8">
-      <MobileFilters categories={categories.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0 }))} categoryId={category?.id ?? null} sort={sort} total={total} showSort={records.length > 1} />
+      <MobileFilters categories={categories.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0 }))} categoryId={category?.id ?? null} subcategory={subcategory} sort={sort} total={total} showSort={records.length > 1} />
       <nav aria-label="경험 카테고리" className="hidden flex-wrap gap-2 sm:flex">
         <Link href={hrefFor(null, sort)} scroll={false} aria-current={category ? undefined : "page"} className={chipClass(!category)}>
           전체 {total}
@@ -59,9 +63,18 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
         ))}
       </nav>
 
-      {category && (
-        <CategoryReport key={category.id} category={category} count={counts.get(category.id) ?? 0} />
-      )}
+      {category && <form action="/records" className="flex items-center gap-2">
+        <input type="hidden" name="categoryId" value={category.id} />
+        {sort !== "latest" && <input type="hidden" name="sort" value={sort} />}
+        <label className="min-w-0 flex-1 text-sm">세부 카테고리
+          <select name="subcategory" defaultValue={subcategory ?? ""} className="ml-2 max-w-[65%] rounded-lg border border-line bg-card px-3 py-2 text-sm">
+            <option value="">전체</option>
+            {subcategoriesFor(category.id).map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+        <button type="submit" className="rounded-lg border border-ink px-3 py-2 text-sm">적용</button>
+      </form>}
+      {category && <CategoryReport key={`${category.id}-${subcategory ?? "all"}`} category={category} subcategory={subcategory} count={subcategory ? records.length : counts.get(category.id) ?? 0} />}
 
       {records.length > 1 && (
         <nav aria-label="정렬" className="hidden flex-wrap items-center gap-2 text-sm sm:flex">

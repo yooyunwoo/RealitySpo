@@ -124,6 +124,7 @@ export type Category = { id: string; name: string; topics: Topic[] };
  */
 export type PublicRecord = {
   id: string;
+  subcategory?: string | null;
   category: { id: string; name: string };
   topic: { id: string; name: string; items: CommonItem[] } | null;
   writingType: WritingType;
@@ -151,6 +152,7 @@ export function daysBetween(fromIso: string, toIso: string): number {
 /** 작성자 본인에게 보여 주는 경험 기록 */
 export type OwnerRecord = {
   id: string;
+  subcategory?: string | null;
   category: { id: string; name: string };
   topic: { id: string; name: string; items: CommonItem[] } | null;
   writingType: WritingType;

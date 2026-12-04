@@ -96,6 +96,7 @@ export const ADDED_COLUMNS: { table: string; column: string; definition: string 
   { table: "records", column: "expectation_count", definition: "INTEGER" },
   { table: "records", column: "reality_count", definition: "INTEGER" },
   { table: "records", column: "reality_answers", definition: "TEXT" },
+  { table: "records", column: "subcategory", definition: "TEXT" },
 ];
 
 type Seed = {

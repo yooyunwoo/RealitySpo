@@ -129,7 +129,7 @@ function RecordDetail({
   return (
     <article className="space-y-6">
       <header className="space-y-3">
-        <p className="text-sm text-muted">{record.category.name}</p>
+        <p className="text-sm text-muted">{record.category.name}{record.subcategory && ` · ${record.subcategory}`}</p>
         <h1 className="text-2xl font-bold">{recordTitle(record)}</h1>
         <div className="flex flex-wrap gap-2 text-sm">
           <span className="rounded-full bg-ink px-3 py-1 text-paper">{WRITING_TYPE_INFO[record.writingType].label}</span>

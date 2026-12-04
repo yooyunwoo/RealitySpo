@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { RECORD_SORTS, type RecordSort } from "@/lib/experience";
 
-export function MobileFilters({ categories, categoryId, sort, total, showSort }: {
+export function MobileFilters({ categories, categoryId, subcategory, sort, total, showSort }: {
   categories: { id: string; name: string; count: number }[];
   categoryId: string | null;
+  subcategory: string | null;
   sort: RecordSort;
   total: number;
   showSort: boolean;
@@ -15,6 +16,7 @@ export function MobileFilters({ categories, categoryId, sort, total, showSort }:
   function navigate(nextCategory: string, nextSort: string) {
     const params = new URLSearchParams();
     if (nextCategory) params.set("categoryId", nextCategory);
+    if (nextCategory === categoryId && subcategory) params.set("subcategory", subcategory);
     if (nextSort !== "latest") params.set("sort", nextSort);
     const query = params.toString();
     router.push(query ? `/records?${query}` : "/records", { scroll: false });

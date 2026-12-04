@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ItemInputs, toValues, type ItemDraft } from "@/app/components/item-inputs";
 import { guideFor, guideItemMap } from "@/lib/category-guide";
 import { rememberRecord } from "@/lib/recent-records";
+import { isSubcategory, subcategoriesFor } from "@/lib/subcategories";
 import {
   ANSWER_MAX_LENGTH,
   OTHER_TEXT_MAX_LENGTH,
@@ -18,8 +19,8 @@ import {
 
 const FIELD = "mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2";
 const DRAFT_KEY = "realityspo.record-draft.v1";
-type Draft = { categoryId: string; writingType: WritingType; title: string; expectation: ItemDraft; reality: ItemDraft; expectationText: string; answers: string[]; retryAdvice: string };
-const EMPTY_DRAFT: Draft = { categoryId: "", writingType: "pre-record", title: "", expectation: {}, reality: {}, expectationText: "", answers: ["", ""], retryAdvice: "" };
+type Draft = { categoryId: string; subcategory: string; writingType: WritingType; title: string; expectation: ItemDraft; reality: ItemDraft; expectationText: string; answers: string[]; retryAdvice: string };
+const EMPTY_DRAFT: Draft = { categoryId: "", subcategory: "", writingType: "pre-record", title: "", expectation: {}, reality: {}, expectationText: "", answers: ["", ""], retryAdvice: "" };
 const subscribeMounted = () => () => {};
 
 function readDraft(categories: Category[]): Draft {
@@ -33,6 +34,7 @@ function readDraft(categories: Category[]): Draft {
     };
     return {
       categoryId: categories.some((category) => category.id === data.categoryId) ? data.categoryId! : "",
+      subcategory: isSubcategory(data.categoryId ?? "", data.subcategory) ? data.subcategory : "",
       writingType: data.writingType === "retrospective" ? "retrospective" : "pre-record",
       title: typeof data.title === "string" ? data.title.slice(0, OTHER_TITLE_MAX_LENGTH) : "",
       expectation: itemDraft(data.expectation), reality: itemDraft(data.reality),
@@ -62,6 +64,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
 function RecordFormFields({ categories }: { categories: Category[] }) {
   const [draft] = useState(() => readDraft(categories));
   const [categoryId, setCategoryId] = useState(draft.categoryId);
+  const [subcategory, setSubcategory] = useState(draft.subcategory);
   const [recommendation, setRecommendation] = useState("");
   const [recommending, setRecommending] = useState(false);
   const recommendationRequest = useRef(0);
@@ -81,12 +84,12 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
   useEffect(() => {
     if (createdId) return;
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ categoryId, writingType, title, expectation, reality, expectationText, answers, retryAdvice }));
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ categoryId, subcategory, writingType, title, expectation, reality, expectationText, answers, retryAdvice }));
     } catch {
       // 저장 공간이나 브라우저 설정 때문에 임시 저장이 불가능할 수 있다.
       queueMicrotask(() => setDraftAvailable(false));
     }
-  }, [categoryId, writingType, title, expectation, reality, expectationText, answers, retryAdvice, createdId]);
+  }, [categoryId, subcategory, writingType, title, expectation, reality, expectationText, answers, retryAdvice, createdId]);
 
   if (createdId) return <Created id={createdId} retrospective={writingType === "retrospective"} />;
   if (categories.length === 0) return <p className="text-muted">아직 카테고리가 없습니다.</p>;
@@ -112,7 +115,8 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
       const category = categories.find((item) => item.id === result.categoryId);
       if (!category) throw new Error("추천 실패");
       setCategoryId(category.id);
-      setRecommendation(`AI가 '${category.name}'을 추천했어요. 다른 카테고리로 바꿀 수 있어요.`);
+      setSubcategory(isSubcategory(category.id, result.subcategory) ? result.subcategory : "");
+      setRecommendation(`AI가 '${category.name}'${result.subcategory ? ` · '${result.subcategory}'` : ""}을 추천했어요. 직접 바꿀 수 있어요.`);
     } catch {
       if (requestId === recommendationRequest.current) setRecommendation("추천을 받지 못했어요. 아래에서 직접 골라 주세요.");
     } finally {
@@ -128,6 +132,7 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
 
   function chooseCategory(id: string) {
     setCategoryId(id);
+    setSubcategory("");
     invalidateRecommendation();
     setExpectation({});
     setReality({});
@@ -154,6 +159,7 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           categoryId,
+          subcategory: subcategory || undefined,
           writingType,
           title,
           expectation: retrospective ? undefined : toValues(expectation, items),
@@ -243,6 +249,14 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
           })}
         </div>
       </fieldset>
+
+      {categoryId && <label className="block">
+        <span className="text-sm font-medium">세부 카테고리 <span className="font-normal text-muted">(선택)</span></span>
+        <select value={subcategory} onChange={(event) => { setSubcategory(event.target.value); invalidateRecommendation(); }} className="mt-2 w-full rounded-lg border border-line bg-paper px-3 py-3 text-sm">
+          <option value="">선택하지 않음</option>
+          {subcategoriesFor(categoryId).map((item) => <option key={item} value={item}>{item}</option>)}
+        </select>
+      </label>}
 
       <fieldset>
         <legend className="text-sm font-medium">언제 쓰나요?</legend>
