@@ -3,9 +3,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { PublicRecordView } from "@/app/components/record-parts";
 import { getCatalog } from "@/lib/catalog";
-import { RECORD_SORTS, isRecordSort } from "@/lib/experience";
+import { isRecordSort } from "@/lib/experience";
 import { CategoryReport } from "./category-report";
-import { MobileFilters } from "./mobile-filters";
+import { DesktopSort, MobileFilters } from "./mobile-filters";
 import { countPublicOtherRecords, listPublicOtherRecords } from "@/lib/records";
 import { isSubcategory, subcategoriesFor } from "@/lib/subcategories";
 
@@ -45,7 +45,7 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
 
   return (
     <div className="space-y-8">
-      <MobileFilters categories={categories.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0 }))} categoryId={category?.id ?? null} subcategory={subcategory} sort={sort} total={total} showSort={records.length > 1} />
+      <MobileFilters categories={categories.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0 }))} categoryId={category?.id ?? null} subcategory={subcategory} sort={sort} total={total} />
       <nav aria-label="경험 카테고리" className="hidden flex-wrap gap-2 sm:flex">
         <Link href={hrefFor(null, sort)} scroll={false} aria-current={category ? undefined : "page"} className={chipClass(!category)}>
           전체 {total}
@@ -63,6 +63,8 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
         ))}
       </nav>
 
+      <DesktopSort categoryId={category?.id ?? null} subcategory={subcategory} sort={sort} />
+
       {category && <form action="/records" className="flex items-center gap-2">
         <input type="hidden" name="categoryId" value={category.id} />
         {sort !== "latest" && <input type="hidden" name="sort" value={sort} />}
@@ -75,23 +77,6 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
         <button type="submit" className="rounded-lg border border-ink px-3 py-2 text-sm">적용</button>
       </form>}
       {category && <CategoryReport key={`${category.id}-${subcategory ?? "all"}`} category={category} subcategory={subcategory} count={subcategory ? records.length : counts.get(category.id) ?? 0} />}
-
-      {records.length > 1 && (
-        <nav aria-label="정렬" className="hidden flex-wrap items-center gap-2 text-sm sm:flex">
-          <span className="text-muted">정렬</span>
-          {RECORD_SORTS.map((option) => (
-            <Link
-              key={option.id}
-              href={hrefFor(category?.id ?? null, option.id)}
-              scroll={false}
-              aria-current={sort === option.id ? "page" : undefined}
-              className={`rounded-full px-3 py-1 ${sort === option.id ? "bg-accent-soft font-medium text-ink" : "text-muted hover:text-ink"}`}
-            >
-              {option.label}
-            </Link>
-          ))}
-        </nav>
-      )}
 
       {records.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line p-8 text-center text-muted">

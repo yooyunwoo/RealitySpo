@@ -3,13 +3,12 @@
 import { useRouter } from "next/navigation";
 import { RECORD_SORTS, type RecordSort } from "@/lib/experience";
 
-export function MobileFilters({ categories, categoryId, subcategory, sort, total, showSort }: {
+export function MobileFilters({ categories, categoryId, subcategory, sort, total }: {
   categories: { id: string; name: string; count: number }[];
   categoryId: string | null;
   subcategory: string | null;
   sort: RecordSort;
   total: number;
-  showSort: boolean;
 }) {
   const router = useRouter();
 
@@ -31,12 +30,30 @@ export function MobileFilters({ categories, categoryId, subcategory, sort, total
           {categories.map((category) => <option key={category.id} value={category.id}>{category.name} {category.count}건</option>)}
         </select>
       </label>
-      {showSort && <label className="min-w-0 flex-1">
+      <label className="min-w-0 flex-1">
         <span className="sr-only">정렬</span>
         <select aria-label="정렬" value={sort} onChange={(event) => navigate(categoryId ?? "", event.target.value)} className="w-full rounded-lg border border-line bg-card px-3 py-2.5 text-sm">
           {RECORD_SORTS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
-      </label>}
+      </label>
     </div>
   );
+}
+
+export function DesktopSort({ categoryId, subcategory, sort }: { categoryId: string | null; subcategory: string | null; sort: RecordSort }) {
+  const router = useRouter();
+  function changeSort(nextSort: string) {
+    const params = new URLSearchParams();
+    if (categoryId) params.set("categoryId", categoryId);
+    if (subcategory) params.set("subcategory", subcategory);
+    if (nextSort !== "latest") params.set("sort", nextSort);
+    const query = params.toString();
+    router.push(query ? `/records?${query}` : "/records", { scroll: false });
+  }
+  return <label className="hidden items-center gap-2 text-sm sm:flex">
+    <span className="text-muted">정렬</span>
+    <select aria-label="정렬" value={sort} onChange={(event) => changeSort(event.target.value)} className="rounded-lg border border-line bg-card px-3 py-2 text-sm">
+      {RECORD_SORTS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+    </select>
+  </label>;
 }
