@@ -15,11 +15,9 @@ const WORDS: Record<ItemChange["item"], { more: string; same: string; less: stri
 
 const formatNumber = (value: number) => Number(value.toFixed(1)).toLocaleString("ko-KR");
 
-/** 예상과 실제의 중앙값과, 가장 많은 쪽의 비율: "본 집 수 3곳 → 9곳 · 75% 예상보다 많음" */
 function headline(change: ItemChange): string {
-  const top = (["more", "less", "same"] as const).toSorted((a, b) => change[b] - change[a])[0];
   const values = `${formatNumber(change.expectedMedian)}${change.unit} → ${formatNumber(change.actualMedian)}${change.unit}`;
-  return `${change.label} ${values} · ${Math.round((change[top] / change.compared) * 100)}% ${WORDS[change.item][top]}`;
+  return `${change.label} 중앙값 ${values} · ${change.compared}건 중 ${WORDS[change.item].more} ${change.more}건, ${WORDS[change.item].same} ${change.same}건, ${WORDS[change.item].less} ${change.less}건`;
 }
 
 function Points({ title, points, tone }: { title: string; points: string[]; tone: string }) {
@@ -49,18 +47,16 @@ function Group({ group }: { group: ExperienceGroup }) {
             <span className="hidden shrink-0 text-xs text-muted group-open:inline">접기 ▴</span>
           </div>
           <p>{group.keyPoint}</p>
-          {group.changes.length > 0 && (
-            <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium text-accent">
-              {group.changes.map((change) => (
-                <span
-                  key={change.item}
-                  title={`예상·실제는 중앙값. ${change.compared}건 중 ${WORDS[change.item].more} ${change.more}건, ${WORDS[change.item].same} ${change.same}건, ${WORDS[change.item].less} ${change.less}건`}
-                >
-                  {headline(change)}
-                </span>
+          {group.actualStats.length > 0 ? (
+            <div className="space-y-1 rounded-lg bg-paper p-3 text-sm">
+              {group.actualStats.map((stat) => (
+                <div key={stat.item}>
+                  <p><span className="font-medium">실제 {stat.label}</span> · 중앙값 {formatNumber(stat.median)}{stat.unit} · 범위 {formatNumber(stat.min)}~{formatNumber(stat.max)}{stat.unit} · {stat.count}건</p>
+                  {stat.distribution && <p className="text-xs text-muted">1~5점 자기평가: {stat.distribution.map((count, index) => `${index + 1}점 ${count}건`).join(" · ")}</p>}
+                </div>
               ))}
-            </p>
-          )}
+            </div>
+          ) : <p className="text-xs text-muted">실제 수치를 요약할 기록이 아직 부족해요.</p>}
         </summary>
         <div className="mt-3 space-y-3 rounded-lg bg-paper p-3">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -68,6 +64,7 @@ function Group({ group }: { group: ExperienceGroup }) {
             <Points title="아쉬웠던 점" points={group.bad} tone="text-accent" />
           </div>
           <Points title="이렇게 해 보세요" points={group.tips} tone="text-ink" />
+          {group.changes.length > 0 && <div><h4 className="mb-1 text-xs font-bold">사전 예상과 실제 비교</h4>{group.changes.map((change) => <p key={change.item} className="text-xs text-muted">{headline(change)}</p>)}</div>}
           <p className="text-xs text-muted">묶인 기록: {group.titles.join(", ")}</p>
         </div>
       </details>
@@ -139,6 +136,7 @@ function Summary({ result }: { result: CategoryReportResult }) {
       {result.others.length > 0 && (
         <p className="border-t border-line pt-3 text-xs text-muted">그 밖의 경험: {result.others.join(", ")}</p>
       )}
+      {result.groups.length > 0 && <p className="text-xs text-muted">자발적으로 남긴 기록을 요약한 결과이며, 개인의 경험과 다를 수 있습니다. 항목별 응답 수는 서로 다를 수 있습니다.</p>}
       <Places groups={result.groups} />
     </>
   );

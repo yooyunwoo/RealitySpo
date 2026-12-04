@@ -56,11 +56,23 @@ export type ExperienceGroup = {
   /** 묶인 기록들의 경험 이름 */
   titles: string[];
   changes: ItemChange[];
+  actualStats: ActualStat[];
   keyPoint: string;
   good: string[];
   bad: string[];
   tips: string[];
   places: Place[];
+};
+
+export type ActualStat = {
+  item: CommonItem;
+  label: string;
+  unit: string;
+  count: number;
+  median: number;
+  min: number;
+  max: number;
+  distribution: number[] | null;
 };
 
 export type CategoryReportResult =
@@ -95,6 +107,7 @@ export function countChanges(records: PublicRecord[], items: GuideItem[]): ItemC
   const changes: ItemChange[] = [];
   for (const { item, label, unit } of items) {
     const pairs = records.flatMap((record) => {
+      if (record.writingType !== "pre-record") return [];
       const expected = record.expectation[item];
       const actual = record.reality?.[item];
       return expected === undefined || actual === undefined ? [] : [[expected, actual] as const];
@@ -113,6 +126,21 @@ export function countChanges(records: PublicRecord[], items: GuideItem[]): ItemC
     });
   }
   return changes;
+}
+
+export function actualStats(records: PublicRecord[], items: GuideItem[], minimum: number): ActualStat[] {
+  return items.flatMap(({ item, label, unit }) => {
+    const values = records.flatMap((record) => {
+      const value = record.reality?.[item];
+      return value === undefined ? [] : [value];
+    });
+    if (values.length < minimum) return [];
+    return [{
+      item, label, unit, count: values.length, median: median(values),
+      min: Math.min(...values), max: Math.max(...values),
+      distribution: item === "difficulty" ? [1, 2, 3, 4, 5].map((score) => values.filter((value) => value === score).length) : null,
+    }];
+  });
 }
 
 export function reportInputFor(category: string, records: PublicRecord[], items: GuideItem[]): CategoryReportInput {
@@ -258,7 +286,8 @@ export function resolveGroups(
       name: group.name,
       count: memberRecords.length,
       titles: memberRecords.map((record) => record.other?.title ?? ""),
-      changes: countChanges(memberRecords, items),
+      changes: countChanges(memberRecords, items).filter((change) => change.compared >= minSampleSize()),
+      actualStats: actualStats(memberRecords, items, minSampleSize()),
       keyPoint: group.keyPoint,
       good: group.good,
       bad: group.bad,

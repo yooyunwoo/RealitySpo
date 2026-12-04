@@ -60,10 +60,10 @@ describe("카테고리 리포트", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("생성기가 표현이 달라도 같은 경험끼리 묶고, 묶음의 퍼센트는 서버가 센다", async () => {
-    await publish({ title: "첫 자취", expectation: { duration: 14 }, reality: { duration: 42 } });
-    await publish({ title: "자취 시작", expectation: { duration: 14 }, reality: { duration: 7 } });
-    await publish({ title: "첫 독립", expectation: { duration: 10 }, reality: { duration: 20 } });
+  it("같은 경험의 실제 수치는 응답한 기록으로만 집계하고 회고 예상은 비교하지 않는다", async () => {
+    await publish({ title: "첫 자취", expectation: { duration: 14 }, reality: { duration: 42, cost: 0, difficulty: 5 } });
+    await publish({ title: "자취 시작", expectation: { duration: 14 }, reality: { duration: 7, cost: 100, difficulty: 2 } });
+    await publish({ title: "첫 독립", expectation: { duration: 10 }, reality: { duration: 20, difficulty: 5 } });
     await publish({ title: "원룸 이사" });
     fakeGenerator(async (input) => [
       group("자취 시작", [numberOf(input, "첫 자취"), numberOf(input, "자취 시작"), numberOf(input, "첫 독립")]),
@@ -79,18 +79,10 @@ describe("카테고리 리포트", () => {
       good: ["좋은 점"],
       bad: ["아쉬운 점"],
       tips: ["추천"],
-      changes: [
-        {
-          item: "duration",
-          label: "기간",
-          unit: "일",
-          compared: 3,
-          more: 2,
-          same: 0,
-          less: 1,
-          expectedMedian: 14,
-          actualMedian: 20,
-        },
+      changes: [],
+      actualStats: [
+        { item: "duration", count: 3, median: 20, min: 7, max: 42, distribution: null },
+        { item: "difficulty", count: 3, median: 5, min: 2, max: 5, distribution: [0, 1, 0, 0, 2] },
       ],
     });
     // 고정된 참고 사이트는 없다
@@ -105,6 +97,19 @@ describe("카테고리 리포트", () => {
     const payload = await (await getCategoryReport(OTHER_CATEGORY_ID)).json();
     expect(payload.groups.map((g: { name: string; count: number }) => [g.name, g.count])).toEqual([["하나", 2]]);
     expect(payload.others).toHaveLength(2);
+  });
+
+  it("사전 기록의 예상과 현실을 비교하고 회고의 예상은 제외한다", async () => {
+    for (const [title, actual] of [["사전 하나", 10], ["사전 둘", 20], ["사전 셋", 30]] as const) {
+      const response = await createRecord(otherBody({ title, writingType: "pre-record", expectation: { duration: 10 }, reality: undefined, realityText: undefined, answers: undefined, retryAdvice: undefined }));
+      const { id } = await response.json();
+      expect((await updateRecord(id, { reality: { duration: actual }, answers: ["예상보다 오래 걸림", "미리 준비"], isPublic: true })).status).toBe(200);
+    }
+    await publish({ title: "회고", expectation: { duration: 999 }, reality: { duration: 40 } });
+    fakeGenerator(async () => [group("경험", [1, 2, 3, 4])]);
+    const payload = await (await getCategoryReport(OTHER_CATEGORY_ID)).json();
+    expect(payload.groups[0].changes).toMatchObject([{ item: "duration", compared: 3, more: 2, same: 1, less: 0 }]);
+    expect(payload.groups[0].actualStats).toMatchObject([{ item: "duration", count: 4, median: 25, min: 10, max: 40 }]);
   });
 
   it("생성기에는 공개 기록의 글만 넘기고, 비공개·숨긴 기록과 고유 주소는 넘기지 않는다", async () => {
