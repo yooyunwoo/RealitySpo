@@ -209,7 +209,7 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
         </label>
         {attempted && !title.trim() && <p role="alert" className="text-sm text-red-700">경험 이름을 입력해 주세요!</p>}
         <button type="button" onClick={recommendCategory} disabled={!title.trim() || recommending} className="rounded-full border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-paper disabled:opacity-50">
-          {recommending ? "추천하는 중…" : "AI로 카테고리 추천받기"}
+          {recommending ? "추천하는 중…" : "AI로 카테고리와 세부 분류 추천받기"}
         </button>
         {recommendation && <p role="status" className="text-sm text-muted">{recommendation}</p>}
       </div>
