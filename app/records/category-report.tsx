@@ -34,9 +34,38 @@ function Points({ title, points, tone }: { title: string; points: string[]; tone
   );
 }
 
+function Checklist({ name, points }: { name: string; points: string[] }) {
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">("idle");
+  if (!points.length) return null;
+  const text = [`${name} 준비 체크리스트`, ...points.map((point) => `☐ ${point}`)].join("\n");
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyState("copied");
+    } catch {
+      setCopyState("manual");
+    }
+  }
+
+  return <section className="border-t border-line pt-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h4 className="text-sm font-bold">시작 전 체크리스트</h4>
+      <button type="button" onClick={copy} className="rounded-full border border-line px-3 py-1.5 text-xs font-medium hover:border-ink">체크리스트 복사</button>
+    </div>
+    <p className="mt-1 text-xs text-muted">공개 경험에서 확인한 준비 사항이에요.</p>
+    <ul className="mt-3 space-y-2">
+      {points.map((point, index) => <li key={`${index}-${point}`} className="flex gap-2 text-sm leading-relaxed"><span aria-hidden="true" className="shrink-0">☐</span><span>{point}</span></li>)}
+    </ul>
+    <p role="status" className="mt-3 text-xs text-muted">{copyState === "copied" ? "복사했어요. 메모장이나 채팅에 붙여 넣을 수 있어요." : "나중에 다시 볼 수 있도록 복사해 두세요."}</p>
+    {copyState === "manual" && <label className="mt-2 block text-xs text-muted">자동 복사가 되지 않았어요. 아래 내용을 선택해 복사해 주세요.
+      <textarea readOnly value={text} onFocus={(event) => event.currentTarget.select()} rows={Math.min(points.length + 1, 5)} className="mt-2 w-full rounded-lg border border-line bg-paper p-2 text-sm text-ink" />
+    </label>}
+  </section>;
+}
+
 function Group({ group, index }: { group: ExperienceGroup; index: number }) {
   const sections: { kind: Insight["kind"]; title: string }[] = [
-    { kind: "checklist", title: "시작 전에 확인하세요" },
     { kind: "watch", title: "놓치기 쉬운 시간·비용" },
     { kind: "difficulty", title: "이런 점이 어려웠어요" },
     { kind: "helpful", title: "도움이 된 방법" },
@@ -57,6 +86,7 @@ function Group({ group, index }: { group: ExperienceGroup; index: number }) {
           </dl>
           <details className="text-sm"><summary className="cursor-pointer font-medium underline underline-offset-4">범위와 응답 수 보기</summary><div className="mt-3 space-y-2 text-xs leading-relaxed text-muted">{group.actualStats.map((stat) => <p key={stat.item}>실제 {stat.label}: {formatNumber(stat.min)}~{formatNumber(stat.max)}{stat.unit} · {stat.count}건{stat.distribution && <> <br />1~5점 자기평가: {stat.distribution.map((count, index) => `${index + 1}점 ${count}건`).join(" · ")}</>}</p>)}</div></details>
         </> : <p className="text-sm text-muted">실제 수치를 요약할 기록이 아직 부족해요.</p>}
+        <Checklist name={group.name} points={group.insights.filter((insight) => insight.kind === "checklist").slice(0, 3).map((insight) => insight.text)} />
         {sections.map(({ kind, title }) => {
           const points = group.insights.filter((insight) => insight.kind === kind).slice(0, 3);
           return points.length ? <section key={kind} className="border-t border-line pt-4"><h4 className="text-sm font-bold">{title}</h4><ul className="mt-2 list-disc space-y-2 pl-5">{points.map((point, index) => <li key={`${kind}-${index}`} className="text-sm leading-relaxed">{point.text}</li>)}</ul></section> : null;
