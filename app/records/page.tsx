@@ -5,6 +5,7 @@ import { PublicRecordView } from "@/app/components/record-parts";
 import { getCatalog } from "@/lib/catalog";
 import { RECORD_SORTS, isRecordSort } from "@/lib/experience";
 import { CategoryReport } from "./category-report";
+import { MobileFilters } from "./mobile-filters";
 import { countPublicOtherRecords, listPublicOtherRecords } from "@/lib/records";
 
 export const metadata: Metadata = { title: "다른 사람들의 현실 · 현실스포" };
@@ -40,7 +41,8 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
 
   return (
     <div className="space-y-8">
-      <nav aria-label="경험 카테고리" className="flex flex-wrap gap-2">
+      <MobileFilters categories={categories.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0 }))} categoryId={category?.id ?? null} sort={sort} total={total} showSort={records.length > 1} />
+      <nav aria-label="경험 카테고리" className="hidden flex-wrap gap-2 sm:flex">
         <Link href={hrefFor(null, sort)} scroll={false} aria-current={category ? undefined : "page"} className={chipClass(!category)}>
           전체 {total}
         </Link>
@@ -62,7 +64,7 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
       )}
 
       {records.length > 1 && (
-        <nav aria-label="정렬" className="flex flex-wrap items-center gap-2 text-sm">
+        <nav aria-label="정렬" className="hidden flex-wrap items-center gap-2 text-sm sm:flex">
           <span className="text-muted">정렬</span>
           {RECORD_SORTS.map((option) => (
             <Link
