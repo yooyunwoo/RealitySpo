@@ -47,6 +47,7 @@ export function ComparisonTable({
   reality,
   labels,
   realityOnly = false,
+  embedded = false,
 }: {
   items: CommonItem[];
   expectation: ItemValues;
@@ -54,16 +55,17 @@ export function ComparisonTable({
   /** 카테고리마다 다른 항목 이름·단위 */
   labels?: Labels;
   realityOnly?: boolean;
+  embedded?: boolean;
 }) {
   const label = (item: CommonItem) => labels?.[item]?.label ?? COMMON_ITEM_INFO[item].label;
   const unit = (item: CommonItem) => labels?.[item]?.unit;
   if (realityOnly) {
     return (
-      <dl className="space-y-2 rounded-2xl border border-line bg-card p-4 text-sm">
+      <dl className={embedded ? "grid grid-cols-1 gap-3 sm:grid-cols-3" : "space-y-2 rounded-2xl border border-line bg-card p-4 text-sm"}>
         {items.map((item) => (
-          <div key={item} className="flex justify-between gap-3">
-            <dt className="font-medium">{label(item)}</dt>
-            <dd>{valueText(reality, item, unit(item))}</dd>
+          <div key={item} className={embedded ? "rounded-lg bg-paper px-4 py-3" : "flex justify-between gap-3"}>
+            <dt className={embedded ? "text-xs text-muted" : "font-medium"}>{label(item)}</dt>
+            <dd className={embedded ? "mt-1 font-semibold" : undefined}>{valueText(reality, item, unit(item))}</dd>
           </div>
         ))}
       </dl>
@@ -118,22 +120,22 @@ export function ComparisonTable({
 }
 
 /** `기타` 기록의 서술형 사전 예상 · 현실 */
-export function TextComparison({ other }: { other: OtherContent }) {
+export function TextComparison({ other, embedded = false }: { other: OtherContent; embedded?: boolean }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {other.expectationText && <section className="rounded-2xl border border-line bg-card p-4 sm:p-5">
+    <div className={embedded ? "space-y-5" : `grid gap-3 ${other.expectationText ? "sm:grid-cols-2" : ""}`}>
+      {other.expectationText && <section className={embedded ? "border-t border-line pt-5" : "rounded-2xl border border-line bg-card p-4 sm:p-5"}>
         <h3 className="mb-1 text-sm font-bold text-expect">사전 예상</h3>
         <p className="whitespace-pre-wrap text-sm">{other.expectationText}</p>
       </section>}
-      <section className="rounded-2xl border border-line bg-card p-4 sm:p-5">
+      <section className={embedded ? "border-t border-line pt-5" : "rounded-2xl border border-line bg-card p-4 sm:p-5"}>
         <h3 className="mb-1 text-sm font-bold text-accent">현실</h3>
         {other.answers.length === 0 && !other.realityText && <p className="text-sm text-muted">아직 추가하지 않았습니다.</p>}
         {other.answers.length > 0 && (
-          <dl className="space-y-2 text-sm">
+          <dl className="space-y-4 text-sm">
             {other.answers.map(({ question, answer }) => (
               <div key={question}>
-                <dt className="text-xs text-muted">{question}</dt>
-                <dd className="whitespace-pre-wrap">{answer}</dd>
+                <dt className="font-medium text-muted">{question}</dt>
+                <dd className="mt-1 whitespace-pre-wrap leading-relaxed">{answer}</dd>
               </div>
             ))}
           </dl>
@@ -147,7 +149,9 @@ export function TextComparison({ other }: { other: OtherContent }) {
 /** 기록 비교 영역: 세부 주제 기록은 공통 항목 표, 카테고리 기록은 적은 숫자 표와 글 */
 export function RecordComparison({
   record,
+  embedded = false,
 }: {
+  embedded?: boolean;
   record: {
     category: { id: string };
     topic: { items: CommonItem[] } | null;
@@ -171,9 +175,10 @@ export function RecordComparison({
             reality={record.reality}
             labels={guideItemMap(record.category.id)}
             realityOnly={realityOnly}
+            embedded={embedded}
           />
         )}
-        <TextComparison other={record.other} />
+        <TextComparison other={record.other} embedded={embedded} />
       </div>
     );
   }

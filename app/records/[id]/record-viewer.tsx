@@ -151,18 +151,18 @@ function RecordDetail({
         </p>
       )}
 
-      <RecordComparison record={record} />
-      {record.other && <CategoryReportLink category={record.category} />}
-
-      {record.retryAdvice && mode !== "reality" && (
-        <section className="rounded-2xl border border-line bg-card p-4 sm:p-6">
-          <h2 className="mb-2 font-bold">다시 한다면?</h2>
-          <p className="whitespace-pre-wrap">{record.retryAdvice}</p>
-        </section>
-      )}
+      <section className="space-y-5 rounded-2xl border border-line bg-card p-5 sm:p-6">
+        <h2 className="text-lg font-bold">내 경험</h2>
+        <RecordComparison record={record} embedded />
+        {record.retryAdvice && mode !== "reality" && (
+          <section className="border-t border-line pt-5">
+            <h3 className="mb-2 text-sm font-bold">다시 한다면?</h3>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed">{record.retryAdvice}</p>
+          </section>
+        )}
 
       {mode === null && (
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3 border-t border-line pt-5">
           {inProgress ? (
             <>
               <button
@@ -195,11 +195,12 @@ function RecordDetail({
               }}
               className="rounded-full border border-ink px-5 py-2.5 font-medium hover:bg-ink hover:text-paper"
             >
-              현실·다시 한다면? 고치기
+              기록 수정하기
             </button>
           )}
         </div>
       )}
+      </section>
 
       {mode === "expectation" && (
         <ExpectationEditor
@@ -235,6 +236,7 @@ function RecordDetail({
           onDeleted={onDeleted}
         />
       )}
+      {record.other && <CategoryReportLink category={record.category} />}
     </article>
   );
 }
@@ -533,9 +535,9 @@ function SharingPanel({
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
+    <section className="space-y-4 border-t border-line pt-5">
       <div>
-        <h2 className="font-bold">공개 설정</h2>
+        <h2 className="text-sm font-bold">공개 설정</h2>
         <p className="mt-1 text-sm text-muted">
           {record.isHidden
             ? "운영자가 숨긴 기록입니다."
@@ -582,13 +584,10 @@ function SharingPanel({
             </button>
           </span>
         ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmingDelete(true)}
-            className="rounded-full px-5 py-2.5 font-medium text-accent hover:bg-accent-soft"
-          >
-            삭제하기
-          </button>
+          <details className="text-sm text-muted">
+            <summary className="cursor-pointer px-2 py-2 underline underline-offset-4">기록 관리</summary>
+            <button type="button" onClick={() => setConfirmingDelete(true)} className="mt-2 rounded-full px-4 py-2 font-medium text-accent hover:bg-accent-soft">삭제하기</button>
+          </details>
         )}
       </div>
     </section>
