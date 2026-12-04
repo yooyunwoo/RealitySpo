@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { ExperienceChat } from "./components/experience-chat";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -42,6 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             카테고리 제안하기
           </Link>
         </footer>
+        <ExperienceChat />
       </body>
     </html>
   );

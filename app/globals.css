@@ -33,6 +33,15 @@ body {
   word-break: keep-all;
 }
 
+@keyframes experience-chat-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .experience-chat-float { animation: experience-chat-float 3s ease-in-out infinite; }
+}
+
 /* 모바일: 글자 크기가 16px보다 작은 입력 칸을 누르면 iOS Safari가 화면을 확대하므로 16px로 맞춘다. */
 @media (max-width: 639px) {
   input,
