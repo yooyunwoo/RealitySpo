@@ -224,7 +224,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
         </div>
       </fieldset>
 
-      {!retrospective && <Part title="사전 기록: 예상" tone="text-expect">
+      {!retrospective && <Part title="예상" tone="text-expect">
         <ItemInputs
           name="expectation"
           items={items}

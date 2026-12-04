@@ -91,7 +91,7 @@ describe("현실 리포트", () => {
     expect(input).toEqual({
       topic: "첫 바이브 코딩 웹앱 프로젝트",
       conditions: [{ group: "진행 방식", value: "개인" }],
-      writingType: { id: "pre-record", label: "사전 기록형" },
+      writingType: { id: "pre-record", label: "경험 전" },
       count: 3,
       stats: {
         duration: { median: 14, min: 7, max: 21, values: [7, 14, 21] },
@@ -197,7 +197,7 @@ describe("현실 리포트 프롬프트", () => {
   const input: ReportInput = {
     topic: "첫 바이브 코딩 웹앱 프로젝트",
     conditions: [],
-    writingType: { id: "retrospective", label: "회고 작성형" },
+    writingType: { id: "retrospective", label: "경험 후" },
     count: 5,
     stats: { duration: { median: 14, min: 7, max: 21, values: [7, 10, 14, 18, 21] } },
     changes: null,

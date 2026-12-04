@@ -70,12 +70,12 @@ export type WritingType = (typeof WRITING_TYPES)[number];
 
 export const WRITING_TYPE_INFO: Record<WritingType, { label: string; description: string }> = {
   "pre-record": {
-    label: "사전 기록형",
-    description: "경험 전: 예상 먼저, 현실은 나중에",
+    label: "경험 전",
+    description: "예상부터 기록하고, 나중에 현실 추가",
   },
   retrospective: {
-    label: "회고 작성형",
-    description: "경험 후: 실제 경험을 기록",
+    label: "경험 후",
+    description: "겪어 본 현실을 바로 기록",
   },
 };
 
