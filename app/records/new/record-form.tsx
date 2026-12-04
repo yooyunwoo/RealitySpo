@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ItemInputs, toValues, type ItemDraft } from "@/app/components/item-inputs";
 import { guideFor, guideItemMap } from "@/lib/category-guide";
 import { rememberRecord } from "@/lib/recent-records";
@@ -17,6 +17,31 @@ import {
 } from "@/lib/experience";
 
 const FIELD = "mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2";
+const DRAFT_KEY = "realityspo.record-draft.v1";
+type Draft = { categoryId: string; writingType: WritingType; title: string; expectation: ItemDraft; reality: ItemDraft; expectationText: string; answers: string[]; retryAdvice: string };
+const EMPTY_DRAFT: Draft = { categoryId: "", writingType: "pre-record", title: "", expectation: {}, reality: {}, expectationText: "", answers: ["", ""], retryAdvice: "" };
+const subscribeMounted = () => () => {};
+
+function readDraft(categories: Category[]): Draft {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
+    if (!raw || typeof raw !== "object") return EMPTY_DRAFT;
+    const data = raw as Partial<Draft>;
+    const itemDraft = (value: unknown): ItemDraft => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+      return Object.fromEntries(Object.entries(value).filter(([key, entry]) => ["duration", "cost", "difficulty", "count"].includes(key) && typeof entry === "string"));
+    };
+    return {
+      categoryId: categories.some((category) => category.id === data.categoryId) ? data.categoryId! : "",
+      writingType: data.writingType === "retrospective" ? "retrospective" : "pre-record",
+      title: typeof data.title === "string" ? data.title.slice(0, OTHER_TITLE_MAX_LENGTH) : "",
+      expectation: itemDraft(data.expectation), reality: itemDraft(data.reality),
+      expectationText: typeof data.expectationText === "string" ? data.expectationText.slice(0, OTHER_TEXT_MAX_LENGTH) : "",
+      answers: [0, 1].map((index) => typeof data.answers?.[index] === "string" ? data.answers[index].slice(0, ANSWER_MAX_LENGTH) : ""),
+      retryAdvice: typeof data.retryAdvice === "string" ? data.retryAdvice.slice(0, RETRY_ADVICE_MAX_LENGTH) : "",
+    };
+  } catch { return EMPTY_DRAFT; }
+}
 
 function Part({ title, tone, children }: { title: string; tone: string; children: React.ReactNode }) {
   return (
@@ -29,23 +54,41 @@ function Part({ title, tone, children }: { title: string; tone: string; children
 
 /** 경험 기록 쓰기: 카테고리를 고르고, 경험 이름과 사전 예상·현실을 글로 남긴다. */
 export function RecordForm({ categories }: { categories: Category[] }) {
-  const [categoryId, setCategoryId] = useState("");
+  const mounted = useSyncExternalStore(subscribeMounted, () => true, () => false);
+  if (!mounted) return <p className="text-muted">작성 화면을 불러오는 중…</p>;
+  return <RecordFormFields categories={categories} />;
+}
+
+function RecordFormFields({ categories }: { categories: Category[] }) {
+  const [draft] = useState(() => readDraft(categories));
+  const [categoryId, setCategoryId] = useState(draft.categoryId);
   const [recommendation, setRecommendation] = useState("");
   const [recommending, setRecommending] = useState(false);
   const recommendationRequest = useRef(0);
-  const [writingType, setWritingType] = useState<WritingType>("pre-record");
-  const [title, setTitle] = useState("");
-  const [expectation, setExpectation] = useState<ItemDraft>({});
-  const [reality, setReality] = useState<ItemDraft>({});
-  const [expectationText, setExpectationText] = useState("");
-  const [answers, setAnswers] = useState<string[]>(["", ""]);
-  const [retryAdvice, setRetryAdvice] = useState("");
+  const [writingType, setWritingType] = useState<WritingType>(draft.writingType);
+  const [title, setTitle] = useState(draft.title);
+  const [expectation, setExpectation] = useState<ItemDraft>(draft.expectation);
+  const [reality, setReality] = useState<ItemDraft>(draft.reality);
+  const [expectationText, setExpectationText] = useState(draft.expectationText);
+  const [answers, setAnswers] = useState<string[]>(draft.answers);
+  const [retryAdvice, setRetryAdvice] = useState(draft.retryAdvice);
   const [errors, setErrors] = useState<string[]>([]);
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const [draftAvailable, setDraftAvailable] = useState(true);
 
-  if (createdId) return <Created id={createdId} />;
+  useEffect(() => {
+    if (createdId) return;
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ categoryId, writingType, title, expectation, reality, expectationText, answers, retryAdvice }));
+    } catch {
+      // 저장 공간이나 브라우저 설정 때문에 임시 저장이 불가능할 수 있다.
+      queueMicrotask(() => setDraftAvailable(false));
+    }
+  }, [categoryId, writingType, title, expectation, reality, expectationText, answers, retryAdvice, createdId]);
+
+  if (createdId) return <Created id={createdId} retrospective={writingType === "retrospective"} />;
   if (categories.length === 0) return <p className="text-muted">아직 카테고리가 없습니다.</p>;
 
   const retrospective = writingType === "retrospective";
@@ -122,6 +165,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
       });
       const payload = await response.json().catch(() => ({}));
       if (response.ok) {
+        try { localStorage.removeItem(DRAFT_KEY); } catch { /* 이미 저장한 기록은 유지한다. */ }
         rememberRecord({
           id: payload.id,
           topicName: title.trim(),
@@ -143,6 +187,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
 
   return (
     <form noValidate onSubmit={submit} className="space-y-6 rounded-2xl border border-line bg-card p-4 sm:p-6">
+      <p className="text-xs text-muted" role="status">{draftAvailable ? "작성 중인 내용은 이 브라우저에 임시 저장됩니다." : "이 브라우저에서는 임시 저장을 사용할 수 없어요."}</p>
       <div className="space-y-2">
         <label className="block">
           <span className="text-sm font-medium">경험 이름</span>
@@ -235,7 +280,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
           optionalNumbers
           showRequiredError={attempted}
         />
-        <TextArea label="어떨 거라 예상했나요?" value={expectationText} onChange={setExpectationText} showError={attempted} />
+        <TextArea label="어떨 거라 예상했나요?" value={expectationText} onChange={setExpectationText} hint="예: 일주일이면 끝날 것 같아요." showError={attempted} />
       </Part>}
       {retrospective && (
         <Part title="현실" tone="text-accent">
@@ -257,6 +302,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
               max={ANSWER_MAX_LENGTH}
               rows={2}
               placeholder={guide.answerExamples[index]}
+              hint={guide.answerExamples[index]}
               showError={attempted}
               onChange={(value) => setAnswers(answers.map((answer, i) => (i === index ? value : answer)))}
             />
@@ -300,6 +346,7 @@ function TextArea({
   max = OTHER_TEXT_MAX_LENGTH,
   rows = 4,
   placeholder,
+  hint,
   showError = false,
 }: {
   label: string;
@@ -308,11 +355,13 @@ function TextArea({
   max?: number;
   rows?: number;
   placeholder?: string;
+  hint?: string;
   showError?: boolean;
 }) {
   return (
     <label className="block">
       <span className="text-sm font-medium">{label}</span>
+      {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
       <textarea
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -328,13 +377,14 @@ function TextArea({
   );
 }
 
-function Created({ id }: { id: string }) {
+function Created({ id, retrospective }: { id: string; retrospective: boolean }) {
   return (
     <div className="space-y-5 rounded-2xl border border-line bg-card p-4 text-center sm:p-6">
       <h2 className="text-xl font-bold">저장했습니다</h2>
+      <p className="text-sm text-muted">{retrospective ? "비공개로 저장했어요. 공개 설정에서 다른 사람에게 보여 줄 수 있어요." : "비공개로 저장했어요. 경험을 마치고 현실을 추가하면 공개할 수 있어요."}</p>
       <div className="flex flex-wrap justify-center gap-3">
         <Link href={`/records/${id}`} className="rounded-full bg-ink px-5 py-2.5 font-medium text-paper">
-          내 기록 보기
+          {retrospective ? "공개 설정하러 가기" : "내 기록 보기"}
         </Link>
         <Link href="/" className="rounded-full border border-ink px-5 py-2.5 font-medium hover:bg-ink hover:text-paper">
           처음으로

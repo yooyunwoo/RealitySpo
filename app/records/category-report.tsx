@@ -110,7 +110,7 @@ function Places({ groups }: { groups: ExperienceGroup[] }) {
 
 function Summary({ result }: { result: CategoryReportResult }) {
   if (result.status === "insufficient") {
-    return <p className="text-sm text-muted">공개 기록이 {result.minSampleSize}건 이상 모이면 요약할 수 있습니다.</p>;
+    return <p className="text-sm text-muted">공개 기록이 {result.minSampleSize}건 이상 모이면 요약할 수 있어요. 현재 {result.count}건으로, {result.minSampleSize - result.count}건이 더 필요해요.</p>;
   }
   if (result.status === "failed") return <p className="text-sm text-muted">지금은 요약을 만들지 못했습니다.</p>;
   return (
