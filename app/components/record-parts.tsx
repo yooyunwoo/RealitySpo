@@ -220,8 +220,16 @@ function publicMeta(record: PublicRecord): string {
 /** 공개 기록 하나. compact이면 목록용으로 제목을 고유 주소 링크로 보여 준다. */
 export function PublicRecordView({ record, compact = false }: { record: PublicRecord; compact?: boolean }) {
   const title = recordTitle(record);
+  const preview = record.other?.answers.find(({ answer }) => answer.trim())?.answer || record.other?.realityText || record.retryAdvice;
   return (
-    <article className="space-y-4">
+    <article>
+      {compact && <div className="space-y-2 sm:hidden">
+        <p className="text-xs text-muted">{record.category.name}{record.subcategory && ` · ${record.subcategory}`}</p>
+        <h2 className="font-bold"><Link href={`/records/${record.id}`} className="hover:underline">{title}</Link></h2>
+        {preview && <p className="line-clamp-2 whitespace-pre-wrap text-sm leading-relaxed text-muted">{preview}</p>}
+        <Link href={`/records/${record.id}`} className="inline-block text-sm font-medium underline underline-offset-4">자세히 보기</Link>
+      </div>}
+      <div className={compact ? "hidden space-y-4 sm:block" : "space-y-4"}>
       <header className="space-y-2">
         {/* 목록에서도 `기타` 기록은 세부 주제가 없으니 어느 카테고리인지 함께 보여 준다. */}
         {(!compact || record.other) && <p className="text-sm text-muted">{record.category.name}{record.subcategory && ` · ${record.subcategory}`}</p>}
@@ -248,6 +256,7 @@ export function PublicRecordView({ record, compact = false }: { record: PublicRe
           <p className="whitespace-pre-wrap text-sm">{record.retryAdvice}</p>
         </section>
       )}
+      </div>
     </article>
   );
 }

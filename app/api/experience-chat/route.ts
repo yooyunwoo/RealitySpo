@@ -101,7 +101,11 @@ export async function POST(request: Request): Promise<Response> {
       }) : [];
       const selected = Array.isArray(result?.matchIds) && result.matchIds.length ? result.matchIds : pointIds;
       const ids = [...new Set(selected.filter((id): id is number => Number.isInteger(id) && id >= 1 && id <= records.length))].slice(0, 10);
-      const matches = ids.map((id) => ({ id: records[id - 1].id, title: evidence[id - 1].title, category: evidence[id - 1].category, subcategory: evidence[id - 1].subcategory }));
+      const matches = ids.map((id) => {
+        const record = records[id - 1];
+        const preview = record.other?.answers.find(({ answer }) => answer.trim())?.answer || record.other?.realityText || record.retryAdvice || null;
+        return { id: record.id, title: evidence[id - 1].title, category: evidence[id - 1].category, subcategory: evidence[id - 1].subcategory, preview };
+      });
       return Response.json({ mode: "search", matches, points: [], sampleCount: ids.length, exampleCount: ids.filter((id) => /^\[(가상 )?예시\]/.test(evidence[id - 1].title)).length });
     }
     const raw = (output as { points?: unknown } | null)?.points;

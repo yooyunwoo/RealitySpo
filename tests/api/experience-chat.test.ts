@@ -61,7 +61,7 @@ describe("공개 경험 질문", () => {
       .mockResolvedValueOnce(aiResponse({ mode: "search", matchIds: [1, 99], points: [] }));
     vi.stubGlobal("fetch", fetchMock);
     const result = await (await POST(request("취업 경험 찾아줘"))).json();
-    expect(result).toMatchObject({ mode: "search", sampleCount: 1, matches: [{ id, title: "첫 면접 준비" }] });
+    expect(result).toMatchObject({ mode: "search", sampleCount: 1, matches: [{ id, title: "첫 면접 준비", preview: "중개수수료와 이사비" }] });
     const input = JSON.parse(JSON.parse(fetchMock.mock.calls[1][1].body).messages[1].content);
     expect(input.records.map((record: { title: string }) => record.title)).toEqual(["첫 면접 준비"]);
   });

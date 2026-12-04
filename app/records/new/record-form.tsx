@@ -79,6 +79,7 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const [createdOwnerKey, setCreatedOwnerKey] = useState("");
   const [draftAvailable, setDraftAvailable] = useState(true);
 
   useEffect(() => {
@@ -91,7 +92,7 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
     }
   }, [categoryId, subcategory, writingType, title, expectation, reality, expectationText, answers, retryAdvice, createdId]);
 
-  if (createdId) return <Created id={createdId} retrospective={writingType === "retrospective"} />;
+  if (createdId) return <Created id={createdId} ownerKey={createdOwnerKey} retrospective={writingType === "retrospective"} />;
   if (categories.length === 0) return <p className="text-muted">아직 카테고리가 없습니다.</p>;
 
   const retrospective = writingType === "retrospective";
@@ -179,6 +180,7 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
           createdAt: new Date().toISOString(),
           ownerKey: payload.ownerKey,
         });
+        setCreatedOwnerKey(payload.ownerKey);
         setCreatedId(payload.id);
         window.scrollTo({ top: 0 });
       } else {
@@ -389,14 +391,36 @@ function TextArea({
   );
 }
 
-function Created({ id, retrospective }: { id: string; retrospective: boolean }) {
+function Created({ id, ownerKey, retrospective }: { id: string; ownerKey: string; retrospective: boolean }) {
+  const [isPublic, setIsPublic] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [error, setError] = useState("");
+
+  async function publish() {
+    if (publishing || isPublic) return;
+    setPublishing(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/records/${encodeURIComponent(id)}`, {
+        method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ownerKey, isPublic: true }),
+      });
+      if (!response.ok) throw new Error("공개 실패");
+      setIsPublic(true);
+    } catch {
+      setError("공개하지 못했어요. 다시 시도하거나 내 기록에서 공개해 주세요.");
+    } finally { setPublishing(false); }
+  }
+
   return (
     <div className="space-y-5 rounded-2xl border border-line bg-card p-4 text-center sm:p-6">
       <h2 className="text-xl font-bold">저장했습니다</h2>
-      <p className="text-sm text-muted">{retrospective ? "비공개로 저장했어요. 공개 설정에서 다른 사람에게 보여 줄 수 있어요." : "비공개로 저장했어요. 경험을 마치고 현실을 추가하면 공개할 수 있어요."}</p>
+      <p className="text-sm text-muted">{isPublic ? "공개했어요. 다른 사람들이 공개 기록에서 볼 수 있어요." : retrospective ? "지금은 나만 볼 수 있어요. 다른 사람과 공유할까요?" : "나만 볼 수 있어요. 경험을 마치고 현실을 추가하면 공개할 수 있어요."}</p>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap justify-center gap-3">
-        <Link href={`/records/${id}`} className="rounded-full bg-ink px-5 py-2.5 font-medium text-paper">
-          {retrospective ? "공개 설정하러 가기" : "내 기록 보기"}
+        {retrospective && !isPublic && <button type="button" onClick={publish} disabled={publishing} className="rounded-full bg-ink px-5 py-2.5 font-medium text-paper disabled:opacity-50">{publishing ? "공개하는 중…" : "공개하기"}</button>}
+        <Link href={`/records/${id}`} className={`${retrospective && !isPublic ? "border border-ink hover:bg-ink hover:text-paper" : "bg-ink text-paper"} rounded-full px-5 py-2.5 font-medium`}>
+          {retrospective && !isPublic ? "나만 보기" : "내 기록 보기"}
         </Link>
         <Link href="/" className="rounded-full border border-ink px-5 py-2.5 font-medium hover:bg-ink hover:text-paper">
           처음으로
