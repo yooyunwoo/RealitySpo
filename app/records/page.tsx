@@ -63,19 +63,20 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
         ))}
       </nav>
 
+      <div className="flex items-center gap-4">
       <DesktopSort categoryId={category?.id ?? null} subcategory={subcategory} sort={sort} />
-
-      {category && <form action="/records" className="flex items-center gap-2">
+      {category && <form action="/records" className="flex min-w-0 items-center gap-2">
         <input type="hidden" name="categoryId" value={category.id} />
         {sort !== "latest" && <input type="hidden" name="sort" value={sort} />}
-        <label className="min-w-0 flex-1 text-sm">세부 카테고리
-          <select name="subcategory" defaultValue={subcategory ?? ""} className="ml-2 max-w-[65%] rounded-lg border border-line bg-card px-3 py-2 text-sm">
+        <label className="flex min-w-0 items-center gap-2 whitespace-nowrap text-sm">세부 카테고리
+          <select name="subcategory" defaultValue={subcategory ?? ""} className="min-w-0 max-w-40 rounded-lg border border-line bg-card px-3 py-2 text-sm">
             <option value="">전체</option>
             {subcategoriesFor(category.id).map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
         </label>
         <button type="submit" className="rounded-lg border border-ink px-3 py-2 text-sm">적용</button>
       </form>}
+      </div>
       {category && <CategoryReport key={`${category.id}-${subcategory ?? "all"}`} category={category} subcategory={subcategory} count={subcategory ? records.length : counts.get(category.id) ?? 0} />}
 
       {records.length === 0 ? (
