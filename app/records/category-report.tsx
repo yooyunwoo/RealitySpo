@@ -34,7 +34,7 @@ function Points({ title, points, tone }: { title: string; points: string[]; tone
   );
 }
 
-function Group({ group }: { group: ExperienceGroup }) {
+function Group({ group, index }: { group: ExperienceGroup; index: number }) {
   const sections: { kind: Insight["kind"]; title: string }[] = [
     { kind: "checklist", title: "시작 전에 확인하세요" },
     { kind: "watch", title: "놓치기 쉬운 시간·비용" },
@@ -43,9 +43,14 @@ function Group({ group }: { group: ExperienceGroup }) {
     { kind: "difference", title: "경험이 달랐어요" },
   ];
   return (
-    <li className="py-4 first:pt-0 last:pb-0">
+    <li>
       <div className="space-y-4">
-        <div><h3 className="font-bold">{group.name} <span className="text-sm font-normal text-muted">{group.count}건</span></h3><p className="mt-2 text-sm leading-relaxed">{group.keyPoint}</p></div>
+        <div>
+          <h3 className={`flex flex-wrap items-baseline gap-x-2 rounded-lg px-4 py-3 text-base font-bold ${index % 2 === 0 ? "bg-expect-soft" : "bg-accent-soft"}`}>
+            {group.name} <span className="text-sm font-normal text-muted">{group.count}건</span>
+          </h3>
+          <p className="mt-3 text-sm leading-relaxed">{group.keyPoint}</p>
+        </div>
         {group.actualStats.length > 0 ? <>
           <dl className="grid grid-cols-3 gap-2">
             {group.actualStats.map((stat) => <div key={stat.item} className="min-w-0 rounded-lg bg-paper px-2 py-3 sm:px-4"><dt className="text-xs text-muted">{stat.label}</dt><dd className="mt-1 break-words text-sm font-bold sm:text-base">{formatNumber(stat.median)}{stat.unit}</dd><dd className="mt-1 text-xs text-muted">중앙값</dd></div>)}
@@ -118,9 +123,9 @@ function Summary({ result }: { result: CategoryReportResult }) {
       {result.groups.length === 0 ? (
         <p className="text-sm text-muted">아직 비슷한 경험끼리 묶을 만큼 기록이 모이지 않았습니다.</p>
       ) : (
-        <ul className="divide-y divide-line">
-          {result.groups.map((group) => (
-            <Group key={group.name} group={group} />
+        <ul className="space-y-8">
+          {result.groups.map((group, index) => (
+            <Group key={group.name} group={group} index={index} />
           ))}
         </ul>
       )}
