@@ -148,7 +148,7 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
       return;
     }
     if (!event.currentTarget.checkValidity()) {
-      setErrors(["입력한 숫자의 범위와 형식을 확인해 주세요."]);
+      setErrors(["기간·비용을 펼쳐 입력한 숫자의 범위와 형식을 확인해 주세요."]);
       return;
     }
     setSubmitting(true);
@@ -292,6 +292,7 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
           onChange={setExpectation}
           tone="expect"
           optionalNumbers
+          collapseOptionalNumbers
           showRequiredError={attempted}
         />
         <TextArea label="어떨 거라 예상했나요?" value={expectationText} onChange={setExpectationText} hint="예: 일주일이면 끝날 것 같아요." showError={attempted} />
@@ -306,6 +307,7 @@ function RecordFormFields({ categories }: { categories: Category[] }) {
             onChange={setReality}
             tone="accent"
             optionalNumbers
+            collapseOptionalNumbers
             showRequiredError={attempted}
           />
           {guide.questions.map((question, index) => (

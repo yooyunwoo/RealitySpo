@@ -53,7 +53,7 @@ function Group({ group, index }: { group: ExperienceGroup; index: number }) {
         </div>
         {group.actualStats.length > 0 ? <>
           <dl className="grid grid-cols-3 gap-2">
-            {group.actualStats.map((stat) => <div key={stat.item} className="min-w-0 rounded-lg bg-paper px-2 py-3 sm:px-4"><dt className="text-xs text-muted">{stat.label}</dt><dd className="mt-1 break-words text-sm font-bold sm:text-base">{formatNumber(stat.median)}{stat.unit}</dd><dd className="mt-1 text-xs text-muted">중앙값</dd></div>)}
+            {group.actualStats.map((stat) => <div key={stat.item} className="min-w-0 rounded-lg bg-paper px-2 py-3 sm:px-4"><dt className="text-xs text-muted">{stat.label}</dt><dd className="mt-1 break-words text-sm font-bold sm:text-base">{formatNumber(stat.median)}{stat.unit}</dd><dd className="mt-1 text-xs text-muted">중앙값 · {stat.count}건 입력</dd></div>)}
           </dl>
           <details className="text-sm"><summary className="cursor-pointer font-medium underline underline-offset-4">범위와 응답 수 보기</summary><div className="mt-3 space-y-2 text-xs leading-relaxed text-muted">{group.actualStats.map((stat) => <p key={stat.item}>실제 {stat.label}: {formatNumber(stat.min)}~{formatNumber(stat.max)}{stat.unit} · {stat.count}건{stat.distribution && <> <br />1~5점 자기평가: {stat.distribution.map((count, index) => `${index + 1}점 ${count}건`).join(" · ")}</>}</p>)}</div></details>
         </> : <p className="text-sm text-muted">실제 수치를 요약할 기록이 아직 부족해요.</p>}

@@ -1,6 +1,7 @@
 "use client";
 
 import { COMMON_ITEM_INFO, DIFFICULTY_SCALE, type CommonItem, type ItemValues } from "@/lib/experience";
+import { useState } from "react";
 
 /** 입력 중인 공통 항목 값 (입력칸의 글자 그대로) */
 export type ItemDraft = Partial<Record<CommonItem, string>>;
@@ -32,6 +33,7 @@ export function ItemInputs({
   optionalNumbers = false,
   labels,
   showRequiredError = false,
+  collapseOptionalNumbers = false,
 }: {
   name: string;
   items: CommonItem[];
@@ -43,37 +45,29 @@ export function ItemInputs({
   /** 카테고리마다 다른 항목 이름·단위 */
   labels?: Partial<Record<CommonItem, { label: string; unit: string }>>;
   showRequiredError?: boolean;
+  collapseOptionalNumbers?: boolean;
 }) {
   const selected = tone === "expect" ? "border-expect bg-expect-soft" : "border-accent bg-accent-soft";
+  const [expanded, setExpanded] = useState(() => items.some((item) => item !== "difficulty" && !!draft[item]?.trim()));
+  const numbers = items
+    .filter((item) => item !== "difficulty")
+    .map((item) => {
+      const info = { ...COMMON_ITEM_INFO[item], ...labels?.[item] };
+      return (
+        <label key={item} className="block">
+          <span className="text-sm font-medium">{info.label}{optionalNumbers && <span className="font-normal text-muted"> (선택)</span>}</span>
+          <div className="mt-1 flex items-center gap-2">
+            <input type="number" inputMode="numeric" min={info.min} max={info.max} step={1} required={!optionalNumbers}
+              value={draft[item] ?? ""} onChange={(event) => onChange({ ...draft, [item]: event.target.value })}
+              className="w-40 rounded-lg border border-line bg-paper px-3 py-2" />
+            <span className="text-sm text-muted">{info.unit}</span>
+          </div>
+        </label>
+      );
+    });
   return (
     <div className="space-y-5">
-      {items
-        .filter((item) => item !== "difficulty")
-        .map((item) => {
-          const info = { ...COMMON_ITEM_INFO[item], ...labels?.[item] };
-          return (
-            <label key={item} className="block">
-              <span className="text-sm font-medium">
-                {info.label}
-                {optionalNumbers && <span className="font-normal text-muted"> (선택)</span>}
-              </span>
-              <div className="mt-1 flex items-center gap-2">
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={info.min}
-                  max={info.max}
-                  step={1}
-                  required={!optionalNumbers}
-                  value={draft[item] ?? ""}
-                  onChange={(event) => onChange({ ...draft, [item]: event.target.value })}
-                  className="w-40 rounded-lg border border-line bg-paper px-3 py-2"
-                />
-                <span className="text-sm text-muted">{info.unit}</span>
-              </div>
-            </label>
-          );
-        })}
+      {!collapseOptionalNumbers && numbers}
       {items.includes("difficulty") && (
         <fieldset>
           <legend className="text-sm font-medium">난이도</legend>
@@ -112,6 +106,12 @@ export function ItemInputs({
           </p>
         </fieldset>
       )}
+      {collapseOptionalNumbers && numbers.length > 0 && <div>
+        <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="rounded-lg border border-line px-3 py-2 text-sm font-medium hover:border-ink">
+          {expanded ? "− 기간·비용 접기" : "+ 기간이나 비용도 남길래요"}
+        </button>
+        <div className="mt-4 space-y-4" hidden={!expanded}>{numbers}</div>
+      </div>}
     </div>
   );
 }
