@@ -83,6 +83,13 @@ export function RecordForm({ categories }: { categories: Category[] }) {
     setRecommendation("");
   }
 
+  function chooseCategory(id: string) {
+    setCategoryId(id);
+    invalidateRecommendation();
+    setExpectation({});
+    setReality({});
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAttempted(true);
@@ -159,7 +166,17 @@ export function RecordForm({ categories }: { categories: Category[] }) {
       <fieldset>
         <legend className="text-sm font-medium">카테고리</legend>
         {attempted && !categoryId && <p role="alert" className="mt-1 text-sm text-red-700">카테고리를 선택해 주세요!</p>}
-        <div className="mt-2 flex flex-wrap gap-2">
+        <select
+          aria-label="카테고리"
+          aria-invalid={attempted && !categoryId}
+          value={categoryId}
+          onChange={(event) => chooseCategory(event.target.value)}
+          className="mt-2 w-full rounded-lg border border-line bg-paper px-3 py-3 text-sm sm:hidden"
+        >
+          <option value="" disabled>카테고리를 선택해 주세요</option>
+          {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+        </select>
+        <div className="mt-2 hidden flex-wrap gap-2 sm:flex">
           {categories.map((category) => {
             const checked = categoryId === category.id;
             return (
@@ -172,13 +189,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
                   name="category"
                   checked={checked}
                   required
-                  onChange={() => {
-                    // 카테고리마다 숫자 항목과 질문이 다르므로 입력한 숫자는 비운다.
-                    setCategoryId(category.id);
-                    invalidateRecommendation();
-                    setExpectation({});
-                    setReality({});
-                  }}
+                  onChange={() => chooseCategory(category.id)}
                   className="sr-only"
                 />
                 {category.name}
