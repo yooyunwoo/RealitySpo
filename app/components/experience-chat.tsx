@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
-type Answer = { points: { text: string; count: number }[]; sampleCount: number; exampleCount: number };
+type Answer = { mode: "search" | "answer"; matches: { id: string; title: string; category: string; subcategory: string | null }[]; points: { text: string; count: number }[]; sampleCount: number; exampleCount: number };
 type Exchange = { question: string; answer: Answer };
-const suggestions = ["면접 전에 무엇을 준비했나요?", "팀플에서 어떤 점이 어려웠나요?", "자격증 공부에 도움이 된 방법은?"];
+const suggestions = ["취업 경험 찾아줘", "팀플에서 어떤 점이 어려웠나요?", "자격증 공부에 도움이 된 방법은?"];
 
 export function ExperienceChat() {
   const [open, setOpen] = useState(false);
@@ -44,7 +45,7 @@ export function ExperienceChat() {
         {messages.map(({ question: asked, answer }, index) => <div key={`${index}-${asked}`} className="space-y-3">
           <p className="ml-8 rounded-2xl rounded-br-sm bg-ink px-4 py-3 text-sm text-paper">{asked}</p>
           <div className="mr-4 space-y-3 rounded-2xl rounded-bl-sm bg-paper p-4 text-sm leading-relaxed">
-            {answer.points.length ? <><p>관련 공개 기록 {answer.sampleCount}건에서 이런 이야기를 찾았어요.</p><ul className="space-y-2">{answer.points.map((point, i) => <li key={i}><span className="font-semibold">{point.count}건</span> · {point.text}</li>)}</ul>{answer.sampleCount < 3 && <p className="text-xs text-muted">관련 기록이 적어 다른 경험과 차이가 있을 수 있어요.</p>}{answer.exampleCount > 0 && <p className="text-xs text-muted">가상 예시 {answer.exampleCount}건이 포함되어 있어요.</p>}</> : <p>질문과 관련된 공개 경험을 찾지 못했어요. 다른 말로 질문하거나 나중에 다시 확인해 주세요.</p>}
+            {answer.mode === "search" && answer.matches.length > 0 ? <><p>관련 공개 경험 {answer.matches.length}건을 찾았어요.</p><ul className="space-y-2">{answer.matches.map((record) => <li key={record.id}><Link href={`/records/${record.id}`} onClick={() => setOpen(false)} className="block rounded-lg border border-line bg-card px-3 py-2 hover:border-ink"><span className="block font-semibold underline underline-offset-2">{record.title}</span><span className="text-xs text-muted">{record.category}{record.subcategory && ` · ${record.subcategory}`}</span></Link></li>)}</ul>{answer.exampleCount > 0 && <p className="text-xs text-muted">가상 예시 {answer.exampleCount}건이 포함되어 있어요.</p>}</> : answer.points.length ? <><p>관련 공개 기록 {answer.sampleCount}건에서 이런 이야기를 찾았어요.</p><ul className="space-y-2">{answer.points.map((point, i) => <li key={i}><span className="font-semibold">{point.count}건</span> · {point.text}</li>)}</ul>{answer.sampleCount < 3 && <p className="text-xs text-muted">관련 기록이 적어 다른 경험과 차이가 있을 수 있어요.</p>}{answer.exampleCount > 0 && <p className="text-xs text-muted">가상 예시 {answer.exampleCount}건이 포함되어 있어요.</p>}</> : <p>질문과 관련된 공개 경험을 찾지 못했어요. 다른 말로 질문하거나 나중에 다시 확인해 주세요.</p>}
           </div>
         </div>)}
         {loading && <p className="text-sm text-muted" role="status">관련 경험을 살펴보고 있어요…</p>}
