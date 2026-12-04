@@ -26,6 +26,7 @@ const group = (name: string, records: number[]): GeneratedGroup => ({
   good: ["좋은 점"],
   bad: ["아쉬운 점"],
   tips: ["추천"],
+  places: [],
 });
 
 async function publish(overrides: Record<string, unknown> = {}) {
@@ -92,8 +93,8 @@ describe("카테고리 리포트", () => {
         },
       ],
     });
-    // 카테고리 참고 사이트를 함께 돌려준다
-    expect(payload.links.map((link: { name: string }) => link.name)).toContain("인터넷등기소");
+    // 고정된 참고 사이트는 없다
+    expect(payload.links).toBeUndefined();
     expect([...payload.groups[0].titles].sort()).toEqual(["자취 시작", "첫 독립", "첫 자취"].sort());
   });
 
@@ -155,9 +156,58 @@ describe("생성기 응답 읽기", () => {
       }),
     );
     expect(groups).toEqual([
-      { name: "자취 시작", records: [1, 2], keyPoint: "핵심", good: ["a", "b"], bad: ["d"], tips: ["1", "2", "3"] },
+      { name: "자취 시작", records: [1, 2], keyPoint: "핵심", good: ["a", "b"], bad: ["d"], tips: ["1", "2", "3"], places: [] },
     ]);
     expect(() => parseGroups("{}")).toThrow();
     expect(() => parseGroups("not json")).toThrow();
+  });
+
+  it("사이트는 https 주소만 받고 홈페이지만 남기며, 3곳까지 자른다", () => {
+    const [group] = parseGroups(
+      JSON.stringify({
+        groups: [
+          {
+            name: "화장품",
+            records: [1, 2],
+            keyPoint: "핵심",
+            places: [
+              { name: "올리브영", url: "https://www.oliveyoung.co.kr/store/main/main.do" },
+              { name: "가짜", url: "http://insecure.example.com" },
+              { name: "스크립트", url: "javascript:alert(1)" },
+              { name: "주소 없음" },
+              { name: "무신사", url: "https://www.musinsa.com" },
+              { name: "쿠팡", url: "https://www.coupang.com" },
+              { name: "네 번째", url: "https://www.example.com" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(group.places).toEqual([
+      { name: "올리브영", url: "https://www.oliveyoung.co.kr" },
+      { name: "무신사", url: "https://www.musinsa.com" },
+      { name: "쿠팡", url: "https://www.coupang.com" },
+    ]);
+  });
+});
+
+describe("기록에 나온 곳", () => {
+  it("묶인 기록의 글에 이름이 실제로 나온 곳만 남기고, 기록에 없는 곳은 버린다", async () => {
+    await publish({ title: "첫 쿠션 팩트", realityText: "올리브 영 세일 때 샀더니 반값이었다." });
+    await publish({ title: "선크림 바꾸기", answers: ["생각보다 금방 다 썼다", "올리브영 리뷰"] });
+    await publish({ title: "향수 사기", realityText: "백화점에서 시향했다." });
+    fakeGenerator(async (input) => [
+      {
+        ...group("화장품 사기", [numberOf(input, "첫 쿠션 팩트"), numberOf(input, "선크림 바꾸기")]),
+        places: [
+          { name: "올리브영", url: "https://www.oliveyoung.co.kr" },
+          { name: "올리브 영", url: "https://www.oliveyoung.co.kr" },
+          { name: "시코르", url: "https://www.chicor.com" },
+        ],
+      },
+    ]);
+
+    const payload = await (await getCategoryReport(OTHER_CATEGORY_ID)).json();
+    expect(payload.groups[0].places).toEqual([{ name: "올리브영", url: "https://www.oliveyoung.co.kr" }]);
   });
 });

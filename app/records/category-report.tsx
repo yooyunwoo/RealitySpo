@@ -2,9 +2,9 @@
 // 카테고리 리포트 카드. 요약 버튼을 눌러야 AI가 비슷한 경험끼리 묶고 묶음마다 꼭 알아야 할 한 줄을 쓴다.
 // (누르기 전에는 생성기를 부르지 않는다.) 퍼센트는 서버가 센 값이다.
 // 한눈에 볼 핵심만 펼쳐 두고, 좋았던 점·아쉬웠던 점과 묶인 기록은 눌러서 본다.
+// 기록에 이름이 나온 가게·서비스가 있으면 그 사이트를 함께 걸어 준다 (없으면 그 자리를 아예 비운다).
 import { useState } from "react";
-import type { ReferenceLink } from "@/lib/category-guide";
-import type { CategoryReportResult, ExperienceGroup, ItemChange } from "@/lib/category-report";
+import type { CategoryReportResult, ExperienceGroup, ItemChange, Place } from "@/lib/category-report";
 
 const WORDS: Record<ItemChange["item"], { more: string; same: string; less: string }> = {
   duration: { more: "예상보다 오래 걸림", same: "예상과 같음", less: "예상보다 빨리 끝남" },
@@ -81,6 +81,45 @@ type SummaryState =
   | { kind: "error" }
   | { kind: "done"; result: CategoryReportResult };
 
+/** 묶음들에 나온 곳을 한데 모은다: 같은 이름은 한 번만, 어느 경험에서 나왔는지 함께. */
+function collectPlaces(groups: ExperienceGroup[]): (Place & { from: string[] })[] {
+  const places = new Map<string, Place & { from: string[] }>();
+  for (const group of groups) {
+    for (const place of group.places) {
+      const key = place.name.replace(/\s+/g, "").toLowerCase();
+      const found = places.get(key);
+      if (found) found.from.push(group.name);
+      else places.set(key, { ...place, from: [group.name] });
+    }
+  }
+  return [...places.values()];
+}
+
+function Places({ groups }: { groups: ExperienceGroup[] }) {
+  const places = collectPlaces(groups);
+  if (places.length === 0) return null;
+  return (
+    <div className="border-t border-line pt-4">
+      <h3 className="mb-2 text-sm font-bold">기록에 나온 곳</h3>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {places.map((place) => (
+          <li key={place.url + place.name}>
+            <a
+              href={place.url}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="block rounded-lg bg-paper px-3 py-2 hover:bg-accent-soft"
+            >
+              <span className="block text-sm font-medium">{place.name} ↗</span>
+              <span className="block text-xs text-muted">{place.from.join(", ")} 기록에서 나왔어요</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Summary({ result }: { result: CategoryReportResult }) {
   if (result.status === "insufficient") {
     return <p className="text-sm text-muted">공개 기록이 {result.minSampleSize}건 이상 모이면 요약할 수 있습니다.</p>;
@@ -100,6 +139,7 @@ function Summary({ result }: { result: CategoryReportResult }) {
       {result.others.length > 0 && (
         <p className="border-t border-line pt-3 text-xs text-muted">그 밖의 경험: {result.others.join(", ")}</p>
       )}
+      <Places groups={result.groups} />
     </>
   );
 }
@@ -107,12 +147,10 @@ function Summary({ result }: { result: CategoryReportResult }) {
 export function CategoryReport({
   category,
   count,
-  links,
 }: {
   category: { id: string; name: string };
   /** 이 카테고리의 공개 기록 수 */
   count: number;
-  links: ReferenceLink[];
 }) {
   const [state, setState] = useState<SummaryState>({ kind: "idle" });
 
@@ -152,26 +190,6 @@ export function CategoryReport({
       {state.kind === "loading" && <p className="text-sm text-muted">기록을 읽고 요약하고 있습니다. 잠시만 기다려 주세요.</p>}
       {state.kind === "error" && <p className="text-sm text-muted">요약을 불러오지 못했습니다. 다시 눌러 주세요.</p>}
       {state.kind === "done" && <Summary result={state.result} />}
-      {links.length > 0 && (
-        <div className="border-t border-line pt-4">
-          <h3 className="mb-2 text-sm font-bold">참고하면 좋은 곳</h3>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {links.map((link) => (
-              <li key={link.url}>
-                <a
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block rounded-lg bg-paper px-3 py-2 hover:bg-accent-soft"
-                >
-                  <span className="block text-sm font-medium">{link.name} ↗</span>
-                  <span className="block text-xs text-muted">{link.description}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </section>
   );
 }

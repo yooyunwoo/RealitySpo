@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { PublicRecordView } from "@/app/components/record-parts";
 import { getCatalog } from "@/lib/catalog";
-import { guideFor } from "@/lib/category-guide";
 import { RECORD_SORTS, isRecordSort } from "@/lib/experience";
 import { CategoryReport } from "./category-report";
 import { countPublicOtherRecords, listPublicOtherRecords } from "@/lib/records";
@@ -59,12 +58,7 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
       </nav>
 
       {category && (
-        <CategoryReport
-          key={category.id}
-          category={category}
-          count={counts.get(category.id) ?? 0}
-          links={guideFor(category.id).links}
-        />
+        <CategoryReport key={category.id} category={category} count={counts.get(category.id) ?? 0} />
       )}
 
       {records.length > 1 && (

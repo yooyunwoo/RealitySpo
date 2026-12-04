@@ -1,8 +1,8 @@
 // 카테고리 리포트: 한 카테고리의 공개 기록을 리포트 생성기(OpenAI)가 비슷한 경험끼리 묶고,
-// 묶음마다 꼭 알아야 할 한 줄과 좋았던 점·아쉬웠던 점을 쓴다. 묶음의 퍼센트는 서버가 직접 센다. 서버에서만 사용.
+// 묶음마다 꼭 알아야 할 한 줄과 좋았던 점·아쉬웠던 점, 기록에 나온 가게·서비스를 쓴다. 묶음의 퍼센트는 서버가 직접 센다. 서버에서만 사용.
 // 생성기에는 공개 기록의 글만 넘긴다. 비공개·숨긴 기록과 고유 주소 식별자는 넘기지 않는다.
 import "server-only";
-import { guideFor, type GuideItem, type ReferenceLink } from "./category-guide";
+import { guideFor, type GuideItem } from "./category-guide";
 import { minSampleSize } from "./config";
 import { type CommonItem, type PublicRecord } from "./experience";
 import { listPublicOtherRecords } from "./records";
@@ -32,6 +32,9 @@ export type CategoryReportInput = {
   }[];
 };
 
+/** 기록에 이름이 나온 가게·서비스와 그 공식 홈페이지 */
+export type Place = { name: string; url: string };
+
 /** 생성기가 돌려주는 묶음: 어떤 번호의 기록들이 한 경험인지와, 그 경험의 핵심 */
 export type GeneratedGroup = {
   name: string;
@@ -41,6 +44,8 @@ export type GeneratedGroup = {
   bad: string[];
   /** 기록에서 나온 구체적인 추천 행동 */
   tips: string[];
+  /** 기록에 이름이 나온 가게·서비스 (서버가 기록 글에 실제로 있는지 다시 확인한다) */
+  places: Place[];
 };
 export type CategoryReportGenerator = (input: CategoryReportInput) => Promise<GeneratedGroup[]>;
 
@@ -55,10 +60,11 @@ export type ExperienceGroup = {
   good: string[];
   bad: string[];
   tips: string[];
+  places: Place[];
 };
 
 export type CategoryReportResult =
-  | { status: "ready"; count: number; groups: ExperienceGroup[]; others: string[]; links: ReferenceLink[] }
+  | { status: "ready"; count: number; groups: ExperienceGroup[]; others: string[] }
   | { status: "insufficient"; count: number; minSampleSize: number }
   | { status: "failed"; count: number };
 
@@ -137,9 +143,10 @@ const SYSTEM_PROMPT = [
   "5. good은 해 보니 좋았던 점이나 예상보다 나았던 점, bad는 예상보다 힘들었거나 아쉬웠던 점입니다. 각각 최대 2개, 30자 안팎의 짧은 문장이고, 없으면 빈 배열입니다.",
   "6. tips는 이 경험을 앞둔 사람에게 기록들이 추천하는 구체적인 행동입니다 ('다시 한다면'과 '해 보니 가장 도움이 된 것'의 답에서 찾으세요). 최대 3개, 30자 안팎. 예: '계약 전 등기부등본을 떼어 본다'. 웹사이트 주소나 기록에 없는 업체·상품 이름은 쓰지 마세요.",
   "7. keyPoint와 good·bad는 질문의 답에 나온 구체적인 내용(예상과 무엇이 달랐는지, 무엇이 도움이 되었는지)을 살려 쓰세요. 퍼센트나 평균 같은 숫자 통계는 쓰지 마세요 (화면이 따로 보여 줍니다). 기록에 없는 사실을 지어내지 마세요.",
-  "8. 이름, 연락처, 주소, 학교·회사 이름처럼 사람을 알아볼 수 있는 내용은 옮기지 마세요.",
-  "9. 훈계하는 말투, 마크다운, 이모지는 쓰지 마세요.",
-  '10. 다음 JSON 하나만 출력하세요: {"groups": [{"name": "...", "records": [1, 4], "keyPoint": "...", "good": ["..."], "bad": ["..."], "tips": ["..."]}]}',
+  "8. places는 묶인 기록의 글에 이름이 직접 나온 가게·브랜드·앱·웹사이트입니다 (예: 기록에 '올리브영에서 샀다'가 있으면 올리브영). name은 기록에 쓰인 이름 그대로, url은 그곳의 공식 홈페이지 주소(https)입니다. 기록에 이름이 나오지 않은 곳은 넣지 말고, 공식 주소를 확실히 모르면 그 곳은 빼세요. 최대 3개, 없으면 빈 배열입니다.",
+  "9. 이름, 연락처, 주소, 학교·회사 이름처럼 사람을 알아볼 수 있는 내용은 옮기지 마세요.",
+  "10. 훈계하는 말투, 마크다운, 이모지는 쓰지 마세요.",
+  '11. 다음 JSON 하나만 출력하세요: {"groups": [{"name": "...", "records": [1, 4], "keyPoint": "...", "good": ["..."], "bad": ["..."], "tips": ["..."], "places": [{"name": "...", "url": "https://..."}]}]}',
 ].join("\n");
 
 export function buildPrompt(input: CategoryReportInput): { system: string; user: string } {
@@ -159,6 +166,29 @@ const strings = (value: unknown, max: number) =>
     ? value.filter((item): item is string => typeof item === "string" && item.trim() !== "").map((item) => item.trim()).slice(0, max)
     : [];
 
+/** https 주소만 받고, 지어낸 하위 경로가 걸리지 않도록 홈페이지(origin)만 남긴다. */
+function homepage(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "https:" && parsed.hostname.includes(".") ? parsed.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+function parsePlaces(value: unknown): Place[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .flatMap((place): Place[] => {
+      if (typeof place !== "object" || place === null) return [];
+      const { name, url } = place as Record<string, unknown>;
+      const home = homepage(url);
+      return typeof name === "string" && name.trim() && home ? [{ name: name.trim(), url: home }] : [];
+    })
+    .slice(0, 3);
+}
+
 /** 생성기 응답(JSON 글)을 묶음 목록으로. 모양이 다르면 실패로 본다. */
 export function parseGroups(raw: string): GeneratedGroup[] {
   const data: unknown = JSON.parse(raw);
@@ -166,7 +196,7 @@ export function parseGroups(raw: string): GeneratedGroup[] {
   if (!Array.isArray(groups)) throw new Error("리포트 형식이 아닙니다.");
   return groups.flatMap((group): GeneratedGroup[] => {
     if (typeof group !== "object" || group === null) return [];
-    const { name, records, keyPoint, good, bad, tips } = group as Record<string, unknown>;
+    const { name, records, keyPoint, good, bad, tips, places } = group as Record<string, unknown>;
     if (typeof name !== "string" || !name.trim() || typeof keyPoint !== "string" || !keyPoint.trim()) return [];
     if (!Array.isArray(records)) return [];
     return [
@@ -177,8 +207,34 @@ export function parseGroups(raw: string): GeneratedGroup[] {
         good: strings(good, 2),
         bad: strings(bad, 2),
         tips: strings(tips, 3),
+        places: parsePlaces(places),
       },
     ];
+  });
+}
+
+/** 이름 비교용: 공백을 빼고 소문자로 */
+const squash = (text: string) => text.replace(/\s+/g, "").toLowerCase();
+
+/** 기록 글 전체 (가게·서비스 이름이 실제로 나왔는지 확인할 때 쓴다) */
+function recordText(record: PublicRecord): string {
+  const other = record.other;
+  return squash(
+    [other?.title, other?.expectationText, other?.realityText, ...(other?.answers ?? []).map(({ answer }) => answer), record.retryAdvice]
+      .filter(Boolean)
+      .join(" "),
+  );
+}
+
+/** 묶인 기록의 글에 이름이 실제로 나온 곳만 남긴다 (생성기가 지어낸 곳은 버린다). 같은 이름은 한 번만. */
+export function groundPlaces(places: Place[], records: PublicRecord[]): Place[] {
+  const texts = records.map(recordText);
+  const seen = new Set<string>();
+  return places.filter(({ name }) => {
+    const key = squash(name);
+    if (!key || seen.has(key) || !texts.some((text) => text.includes(key))) return false;
+    seen.add(key);
+    return true;
   });
 }
 
@@ -207,6 +263,7 @@ export function resolveGroups(
       good: group.good,
       bad: group.bad,
       tips: group.tips,
+      places: groundPlaces(group.places, memberRecords),
     });
   }
   groups.sort((a, b) => b.count - a.count);
@@ -290,7 +347,7 @@ export async function categoryReport(category: { id: string; name: string }): Pr
   const guide = guideFor(category.id);
   try {
     const generated = await generateCached(reportInputFor(category.name, records, guide.items));
-    return { status: "ready", count: records.length, ...resolveGroups(records, generated, guide.items), links: guide.links };
+    return { status: "ready", count: records.length, ...resolveGroups(records, generated, guide.items) };
   } catch (error) {
     console.error(`[category-report] 리포트 생성 실패: ${error instanceof Error ? error.message : "알 수 없는 오류"}`);
     return { status: "failed", count: records.length };
