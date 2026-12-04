@@ -78,13 +78,13 @@ export function ItemInputs({
         <fieldset>
           <legend className="text-sm font-medium">난이도</legend>
           {showRequiredError && !draft.difficulty && <p role="alert" className="mt-1 text-sm text-red-700">난이도를 선택해 주세요!</p>}
-          <div className="mt-2 grid gap-2 sm:grid-cols-5">
+          <div className="mt-2 grid grid-cols-5 gap-2">
             {DIFFICULTY_SCALE.map(({ score, description }) => {
               const checked = draft.difficulty === String(score);
               return (
                 <label
                   key={score}
-                  className={`cursor-pointer rounded-lg border px-3 py-2 text-sm ${checked ? selected : "border-line"}`}
+                  className={`cursor-pointer rounded-lg border px-1 py-3 text-center text-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink sm:px-3 sm:py-2 sm:text-left ${checked ? selected : "border-line"}`}
                 >
                   <input
                     type="radio"
@@ -92,15 +92,24 @@ export function ItemInputs({
                     value={score}
                     checked={checked}
                     required
+                    aria-label={`${score}점 ${description}`}
                     onChange={() => onChange({ ...draft, difficulty: String(score) })}
                     className="sr-only"
                   />
                   <span className="block font-bold">{score}점</span>
-                  <span className="block text-xs text-muted">{description}</span>
+                  <span className="hidden text-xs text-muted sm:block">{description}</span>
                 </label>
               );
             })}
           </div>
+          <div className="mt-2 flex justify-between text-xs text-muted sm:hidden" aria-hidden="true">
+            <span>쉬워요</span><span>어려워요</span>
+          </div>
+          <p className="mt-2 min-h-5 text-sm text-muted sm:hidden" aria-live="polite">
+            {draft.difficulty
+              ? `${draft.difficulty}점 · ${DIFFICULTY_SCALE.find(({ score }) => String(score) === draft.difficulty)?.description ?? ""}`
+              : "점수를 선택해 주세요."}
+          </p>
         </fieldset>
       )}
     </div>
