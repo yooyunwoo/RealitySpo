@@ -37,7 +37,10 @@ export function ExperienceChat() {
     {open ? <section aria-label="경험에 질문하기" className="flex h-[min(38rem,75dvh)] w-[min(23rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-xl">
       <header className="flex items-center justify-between border-b border-line px-4 py-3">
         <div><h2 className="font-bold">경험에 질문하기</h2><p className="text-xs text-muted">공개된 경험 기록을 바탕으로 답해요</p></div>
-        <button type="button" onClick={() => setOpen(false)} aria-label="질문창 닫기" className="rounded-full px-3 py-2 text-xl leading-none hover:bg-paper">×</button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button type="button" onClick={() => { setMessages([]); setQuestion(""); setError(""); }} disabled={loading || (messages.length === 0 && !question && !error)} className="rounded-lg px-2 py-2 text-xs text-muted hover:bg-paper hover:text-ink disabled:opacity-40">대화 지우기</button>
+          <button type="button" onClick={() => setOpen(false)} aria-label="질문창 닫기" className="rounded-full px-3 py-2 text-xl leading-none hover:bg-paper">×</button>
+        </div>
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
         <p className="text-sm leading-relaxed">궁금한 경험을 물어보세요. 기록에서 도움이 될 만한 이야기를 찾아드릴게요.</p>
