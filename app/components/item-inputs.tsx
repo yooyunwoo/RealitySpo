@@ -31,6 +31,7 @@ export function ItemInputs({
   tone,
   optionalNumbers = false,
   labels,
+  showRequiredError = false,
 }: {
   name: string;
   items: CommonItem[];
@@ -41,6 +42,7 @@ export function ItemInputs({
   optionalNumbers?: boolean;
   /** 카테고리마다 다른 항목 이름·단위 */
   labels?: Partial<Record<CommonItem, { label: string; unit: string }>>;
+  showRequiredError?: boolean;
 }) {
   const selected = tone === "expect" ? "border-expect bg-expect-soft" : "border-accent bg-accent-soft";
   return (
@@ -75,6 +77,7 @@ export function ItemInputs({
       {items.includes("difficulty") && (
         <fieldset>
           <legend className="text-sm font-medium">난이도</legend>
+          {showRequiredError && !draft.difficulty && <p role="alert" className="mt-1 text-sm text-red-700">난이도를 선택해 주세요!</p>}
           <div className="mt-2 grid gap-2 sm:grid-cols-5">
             {DIFFICULTY_SCALE.map(({ score, description }) => {
               const checked = draft.difficulty === String(score);

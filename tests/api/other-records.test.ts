@@ -62,6 +62,14 @@ describe("경험 카테고리", () => {
 });
 
 describe("기타 기록 작성", () => {
+  it("욕설이 포함된 새 기록과 수정은 저장하지 않는다", async () => {
+    expect((await createRecord(otherBody({ title: "씨 발" }))).status).toBe(400);
+    expect((await createRecord(otherBody({ answers: ["좋았어요", "개 새끼"] }))).status).toBe(400);
+    expect((await createRecord(otherBody({ retryAdvice: "병신" }))).status).toBe(400);
+    const id = await createOther();
+    expect((await updateRecord(id, { answers: ["정상적인 내용", "씨발"] })).status).toBe(400);
+    expect((await updateRecord(id, { retryAdvice: "지랄" })).status).toBe(400);
+  });
   it("세부 주제 없이 카테고리의 기타로 사전 예상과 현실을 글로 남긴다", async () => {
     const id = await createOther();
     const record = await open(id);

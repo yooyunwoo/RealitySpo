@@ -41,6 +41,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
   const [answers, setAnswers] = useState<string[]>(["", ""]);
   const [retryAdvice, setRetryAdvice] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
+  const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
 
@@ -82,10 +83,17 @@ export function RecordForm({ categories }: { categories: Category[] }) {
     setRecommendation("");
   }
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!categoryId) {
-      setErrors(["카테고리를 골라 주세요."]);
+    setAttempted(true);
+    const missing = !title.trim() || !categoryId || !(retrospective ? reality.difficulty : expectation.difficulty)
+      || (retrospective ? guide.questions.some((_, index) => !answers[index]?.trim()) : !expectationText.trim());
+    if (missing) {
+      setErrors(["필수 항목을 확인해 주세요."]);
+      return;
+    }
+    if (!event.currentTarget.checkValidity()) {
+      setErrors(["입력한 숫자의 범위와 형식을 확인해 주세요."]);
       return;
     }
     setSubmitting(true);
@@ -127,7 +135,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6 rounded-2xl border border-line bg-card p-4 sm:p-6">
+    <form noValidate onSubmit={submit} className="space-y-6 rounded-2xl border border-line bg-card p-4 sm:p-6">
       <div className="space-y-2">
         <label className="block">
           <span className="text-sm font-medium">경험 이름</span>
@@ -136,10 +144,12 @@ export function RecordForm({ categories }: { categories: Category[] }) {
             onChange={(event) => { setTitle(event.target.value); invalidateRecommendation(); }}
             maxLength={OTHER_TITLE_MAX_LENGTH}
             required
+            aria-invalid={attempted && !title.trim()}
             placeholder="예: 첫 자취방 구하기, 혼자 해외여행"
             className={FIELD}
           />
         </label>
+        {attempted && !title.trim() && <p role="alert" className="text-sm text-red-700">경험 이름을 입력해 주세요!</p>}
         <button type="button" onClick={recommendCategory} disabled={!title.trim() || recommending} className="rounded-full border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-paper disabled:opacity-50">
           {recommending ? "추천하는 중…" : "AI로 카테고리 추천받기"}
         </button>
@@ -148,6 +158,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
 
       <fieldset>
         <legend className="text-sm font-medium">카테고리</legend>
+        {attempted && !categoryId && <p role="alert" className="mt-1 text-sm text-red-700">카테고리를 선택해 주세요!</p>}
         <div className="mt-2 flex flex-wrap gap-2">
           {categories.map((category) => {
             const checked = categoryId === category.id;
@@ -211,8 +222,9 @@ export function RecordForm({ categories }: { categories: Category[] }) {
           onChange={setExpectation}
           tone="expect"
           optionalNumbers
+          showRequiredError={attempted}
         />
-        <TextArea label="어떨 거라 예상했나요?" value={expectationText} onChange={setExpectationText} />
+        <TextArea label="어떨 거라 예상했나요?" value={expectationText} onChange={setExpectationText} showError={attempted} />
       </Part>}
       {retrospective && (
         <Part title="현실" tone="text-accent">
@@ -224,6 +236,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
             onChange={setReality}
             tone="accent"
             optionalNumbers
+            showRequiredError={attempted}
           />
           {guide.questions.map((question, index) => (
             <TextArea
@@ -233,6 +246,7 @@ export function RecordForm({ categories }: { categories: Category[] }) {
               max={ANSWER_MAX_LENGTH}
               rows={2}
               placeholder={guide.answerExamples[index]}
+              showError={attempted}
               onChange={(value) => setAnswers(answers.map((answer, i) => (i === index ? value : answer)))}
             />
           ))}
@@ -275,6 +289,7 @@ function TextArea({
   max = OTHER_TEXT_MAX_LENGTH,
   rows = 4,
   placeholder,
+  showError = false,
 }: {
   label: string;
   value: string;
@@ -282,6 +297,7 @@ function TextArea({
   max?: number;
   rows?: number;
   placeholder?: string;
+  showError?: boolean;
 }) {
   return (
     <label className="block">
@@ -291,10 +307,12 @@ function TextArea({
         onChange={(event) => onChange(event.target.value)}
         maxLength={max}
         required
+        aria-invalid={showError && !value.trim()}
         rows={rows}
         placeholder={placeholder}
         className={FIELD}
       />
+      {showError && !value.trim() && <span role="alert" className="mt-1 block text-sm text-red-700">입력해 주세요!</span>}
     </label>
   );
 }

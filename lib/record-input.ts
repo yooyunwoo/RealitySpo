@@ -1,5 +1,6 @@
 // 새 경험 기록 요청을 검사한다. DB에 접근하지 않는 순수 함수다.
 import { guideFor } from "./category-guide";
+import { containsProfanity } from "./content-filter";
 import {
   ANSWER_MAX_LENGTH,
   COMMON_ITEM_INFO,
@@ -143,6 +144,7 @@ function parseText(raw: unknown, label: string, max: number, errors: string[]): 
   }
   const text = raw.trim();
   if (text.length > max) errors.push(`${label}은(는) ${max}자 이하로 적어 주세요.`);
+  if (containsProfanity(text)) errors.push(`${label}에 부적절한 표현이 있습니다. 수정해 주세요.`);
   return text;
 }
 
@@ -240,6 +242,7 @@ function parseRetryAdvice(raw: unknown, errors: string[]): string | null | undef
     return undefined;
   }
   const trimmed = raw.trim();
+  if (containsProfanity(trimmed)) errors.push("다시 한다면?에 부적절한 표현이 있습니다. 수정해 주세요.");
   if (trimmed.length > RETRY_ADVICE_MAX_LENGTH) {
     errors.push(`다시 한다면?은 ${RETRY_ADVICE_MAX_LENGTH}자 이하로 입력해 주세요.`);
     return undefined;
