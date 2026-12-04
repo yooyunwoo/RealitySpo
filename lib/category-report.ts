@@ -34,6 +34,8 @@ export type CategoryReportInput = {
 
 /** 기록에 이름이 나온 가게·서비스와 그 공식 홈페이지 */
 export type Place = { name: string; url: string };
+export type GeneratedInsight = { kind: "checklist" | "difficulty" | "helpful" | "watch" | "difference"; text: string; sources: { record: number; quote: string }[] };
+export type Insight = { kind: GeneratedInsight["kind"]; text: string; sources: { id: string; title: string; quote: string }[] };
 
 /** 생성기가 돌려주는 묶음: 어떤 번호의 기록들이 한 경험인지와, 그 경험의 핵심 */
 export type GeneratedGroup = {
@@ -46,6 +48,7 @@ export type GeneratedGroup = {
   tips: string[];
   /** 기록에 이름이 나온 가게·서비스 (서버가 기록 글에 실제로 있는지 다시 확인한다) */
   places: Place[];
+  insights?: GeneratedInsight[];
 };
 export type CategoryReportGenerator = (input: CategoryReportInput) => Promise<GeneratedGroup[]>;
 
@@ -62,6 +65,8 @@ export type ExperienceGroup = {
   bad: string[];
   tips: string[];
   places: Place[];
+  insights: Insight[];
+  sourceRecords: { id: string; title: string }[];
 };
 
 export type ActualStat = {
@@ -174,7 +179,8 @@ const SYSTEM_PROMPT = [
   "8. places는 묶인 기록의 글에 이름이 직접 나온 가게·브랜드·앱·웹사이트입니다 (예: 기록에 '올리브영에서 샀다'가 있으면 올리브영). name은 기록에 쓰인 이름 그대로, url은 그곳의 공식 홈페이지 주소(https)입니다. 기록에 이름이 나오지 않은 곳은 넣지 말고, 공식 주소를 확실히 모르면 그 곳은 빼세요. 최대 3개, 없으면 빈 배열입니다.",
   "9. 이름, 연락처, 주소, 학교·회사 이름처럼 사람을 알아볼 수 있는 내용은 옮기지 마세요.",
   "10. 훈계하는 말투, 마크다운, 이모지는 쓰지 마세요.",
-  '11. 다음 JSON 하나만 출력하세요: {"groups": [{"name": "...", "records": [1, 4], "keyPoint": "...", "good": ["..."], "bad": ["..."], "tips": ["..."], "places": [{"name": "...", "url": "https://..."}]}]}',
+  "11. insights는 기록에 근거한 항목만 작성하세요. kind는 checklist(준비할 행동), difficulty(겪은 어려움), helpful(도움이 된 방법), watch(놓치기 쉬운 시간·비용), difference(같은 상황에서 실제로 의견이나 결과가 다른 점) 중 하나입니다. difference에는 서로 다른 기록 2건 이상을 출처로 적고 명확한 차이가 없으면 생략하세요. 항목별 최대 3개, 해당 내용이 없으면 생략하세요. 중복은 제거하세요. 출처를 일반화하거나 원문보다 강하게 단정하지 마세요. 각 항목 sources에는 해당 묶음의 실제 기록 번호 record와 그 기록에서 그대로 연속하여 발췌한 짧은 quote를 적으세요. 각 항목에 출처가 최소 하나 필요합니다.",
+  '12. 다음 JSON 하나만 출력하세요: {"groups": [{"name": "...", "records": [1, 4], "keyPoint": "...", "good": ["..."], "bad": ["..."], "tips": ["..."], "places": [{"name": "...", "url": "https://..."}], "insights": [{"kind":"checklist", "text":"...", "sources":[{"record":1,"quote":"원문 그대로"}]}]}]}',
 ].join("\n");
 
 export function buildPrompt(input: CategoryReportInput): { system: string; user: string } {
@@ -193,6 +199,23 @@ const strings = (value: unknown, max: number) =>
   Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string" && item.trim() !== "").map((item) => item.trim()).slice(0, max)
     : [];
+
+function parseInsights(value: unknown): GeneratedInsight[] {
+  if (!Array.isArray(value)) return [];
+  const kinds = ["checklist", "difficulty", "helpful", "watch", "difference"] as const;
+  return value.flatMap((entry): GeneratedInsight[] => {
+    if (!entry || typeof entry !== "object") return [];
+    const { kind, text, sources } = entry as Record<string, unknown>;
+    if (!kinds.some((candidate) => candidate === kind) || typeof text !== "string" || !text.trim() || !Array.isArray(sources)) return [];
+    const validSources = sources.flatMap((source): { record: number; quote: string }[] => {
+      if (!source || typeof source !== "object") return [];
+      const { record, quote } = source as Record<string, unknown>;
+      return typeof record === "number" && Number.isInteger(record) && typeof quote === "string" && quote.trim().length >= 2
+        ? [{ record, quote: quote.trim() }] : [];
+    }).slice(0, 5);
+    return validSources.length ? [{ kind: kind as GeneratedInsight["kind"], text: text.trim().slice(0, 150), sources: validSources }] : [];
+  }).slice(0, 12);
+}
 
 /** https 주소만 받고, 지어낸 하위 경로가 걸리지 않도록 홈페이지(origin)만 남긴다. */
 function homepage(url: unknown): string | null {
@@ -224,7 +247,7 @@ export function parseGroups(raw: string): GeneratedGroup[] {
   if (!Array.isArray(groups)) throw new Error("리포트 형식이 아닙니다.");
   return groups.flatMap((group): GeneratedGroup[] => {
     if (typeof group !== "object" || group === null) return [];
-    const { name, records, keyPoint, good, bad, tips, places } = group as Record<string, unknown>;
+    const { name, records, keyPoint, good, bad, tips, places, insights } = group as Record<string, unknown>;
     if (typeof name !== "string" || !name.trim() || typeof keyPoint !== "string" || !keyPoint.trim()) return [];
     if (!Array.isArray(records)) return [];
     return [
@@ -236,6 +259,7 @@ export function parseGroups(raw: string): GeneratedGroup[] {
         bad: strings(bad, 2),
         tips: strings(tips, 3),
         places: parsePlaces(places),
+        insights: parseInsights(insights),
       },
     ];
   });
@@ -282,10 +306,24 @@ export function resolveGroups(
     if (members.length < 2) continue;
     members.forEach((n) => used.add(n));
     const memberRecords = members.map((n) => records[n - 1]);
+    const insights: Insight[] = (group.insights ?? []).flatMap((insight) => {
+      const seen = new Set<number>();
+      const sources = insight.sources.flatMap(({ record: number, quote }) => {
+        if (!members.includes(number) || seen.has(number)) return [];
+        const record = records[number - 1];
+        const text = [record.other?.title, record.other?.expectationText, record.other?.realityText, ...(record.other?.answers ?? []).map(({ answer }) => answer), record.retryAdvice].filter(Boolean).join("\n");
+        if (!text.includes(quote)) return [];
+        seen.add(number);
+        return [{ id: record.id, title: record.other?.title ?? "경험 기록", quote }];
+      });
+      return sources.length >= (insight.kind === "difference" ? 2 : 1) ? [{ kind: insight.kind, text: insight.text, sources }] : [];
+    });
     groups.push({
       name: group.name,
       count: memberRecords.length,
       titles: memberRecords.map((record) => record.other?.title ?? ""),
+      sourceRecords: memberRecords.map((record) => ({ id: record.id, title: record.other?.title ?? "경험 기록" })),
+      insights,
       changes: countChanges(memberRecords, items).filter((change) => change.compared >= minSampleSize()),
       actualStats: actualStats(memberRecords, items, minSampleSize()),
       keyPoint: group.keyPoint,

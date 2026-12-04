@@ -4,7 +4,8 @@
 // 한눈에 볼 핵심만 펼쳐 두고, 좋았던 점·아쉬웠던 점과 묶인 기록은 눌러서 본다.
 // 기록에 이름이 나온 가게·서비스가 있으면 그 사이트를 함께 걸어 준다 (없으면 그 자리를 아예 비운다).
 import { useState } from "react";
-import type { CategoryReportResult, ExperienceGroup, ItemChange, Place } from "@/lib/category-report";
+import Link from "next/link";
+import type { CategoryReportResult, ExperienceGroup, Insight, ItemChange, Place } from "@/lib/category-report";
 
 const WORDS: Record<ItemChange["item"], { more: string; same: string; less: string }> = {
   duration: { more: "예상보다 오래 걸림", same: "예상과 같음", less: "예상보다 빨리 끝남" },
@@ -35,39 +36,31 @@ function Points({ title, points, tone }: { title: string; points: string[]; tone
 }
 
 function Group({ group }: { group: ExperienceGroup }) {
+  const sections: { kind: Insight["kind"]; title: string }[] = [
+    { kind: "checklist", title: "시작 전에 확인하세요" },
+    { kind: "watch", title: "놓치기 쉬운 시간·비용" },
+    { kind: "difficulty", title: "이런 점이 어려웠어요" },
+    { kind: "helpful", title: "도움이 된 방법" },
+    { kind: "difference", title: "경험이 달랐어요" },
+  ];
   return (
     <li className="py-4 first:pt-0 last:pb-0">
-      <details className="group">
-        <summary className="cursor-pointer list-none space-y-1.5">
-          <div className="flex items-baseline justify-between gap-3">
-            <h3 className="font-bold">
-              {group.name} <span className="text-sm font-normal text-muted">{group.count}건</span>
-            </h3>
-            <span className="shrink-0 text-xs text-muted group-open:hidden">자세히 ▾</span>
-            <span className="hidden shrink-0 text-xs text-muted group-open:inline">접기 ▴</span>
-          </div>
-          <p>{group.keyPoint}</p>
-          {group.actualStats.length > 0 ? (
-            <div className="space-y-1 rounded-lg bg-paper p-3 text-sm">
-              {group.actualStats.map((stat) => (
-                <div key={stat.item}>
-                  <p><span className="font-medium">실제 {stat.label}</span> · 중앙값 {formatNumber(stat.median)}{stat.unit} · 범위 {formatNumber(stat.min)}~{formatNumber(stat.max)}{stat.unit} · {stat.count}건</p>
-                  {stat.distribution && <p className="text-xs text-muted">1~5점 자기평가: {stat.distribution.map((count, index) => `${index + 1}점 ${count}건`).join(" · ")}</p>}
-                </div>
-              ))}
-            </div>
-          ) : <p className="text-xs text-muted">실제 수치를 요약할 기록이 아직 부족해요.</p>}
-        </summary>
-        <div className="mt-3 space-y-3 rounded-lg bg-paper p-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Points title="좋았던 점" points={group.good} tone="text-expect" />
-            <Points title="아쉬웠던 점" points={group.bad} tone="text-accent" />
-          </div>
-          <Points title="이렇게 해 보세요" points={group.tips} tone="text-ink" />
-          {group.changes.length > 0 && <div><h4 className="mb-1 text-xs font-bold">사전 예상과 실제 비교</h4>{group.changes.map((change) => <p key={change.item} className="text-xs text-muted">{headline(change)}</p>)}</div>}
-          <p className="text-xs text-muted">묶인 기록: {group.titles.join(", ")}</p>
-        </div>
-      </details>
+      <div className="space-y-4">
+        <div><h3 className="font-bold">{group.name} <span className="text-sm font-normal text-muted">{group.count}건</span></h3><p className="mt-2 text-sm leading-relaxed">{group.keyPoint}</p></div>
+        {group.actualStats.length > 0 ? <>
+          <dl className="grid grid-cols-3 gap-2">
+            {group.actualStats.map((stat) => <div key={stat.item} className="min-w-0 rounded-lg bg-paper px-2 py-3 sm:px-4"><dt className="text-xs text-muted">{stat.label}</dt><dd className="mt-1 break-words text-sm font-bold sm:text-base">{formatNumber(stat.median)}{stat.unit}</dd><dd className="mt-1 text-xs text-muted">중앙값</dd></div>)}
+          </dl>
+          <details className="text-sm"><summary className="cursor-pointer font-medium underline underline-offset-4">범위와 응답 수 보기</summary><div className="mt-3 space-y-2 text-xs leading-relaxed text-muted">{group.actualStats.map((stat) => <p key={stat.item}>실제 {stat.label}: {formatNumber(stat.min)}~{formatNumber(stat.max)}{stat.unit} · {stat.count}건{stat.distribution && <> <br />1~5점 자기평가: {stat.distribution.map((count, index) => `${index + 1}점 ${count}건`).join(" · ")}</>}</p>)}</div></details>
+        </> : <p className="text-sm text-muted">실제 수치를 요약할 기록이 아직 부족해요.</p>}
+        {sections.map(({ kind, title }) => {
+          const points = group.insights.filter((insight) => insight.kind === kind).slice(0, 3);
+          return points.length ? <section key={kind} className="border-t border-line pt-4"><h4 className="text-sm font-bold">{title}</h4><ul className="mt-2 space-y-3">{points.map((point, index) => <li key={`${kind}-${index}`} className="text-sm leading-relaxed"><p>{point.text}</p><details className="mt-1 text-xs text-muted"><summary className="cursor-pointer underline underline-offset-4">관련 기록 {point.sources.length}건 보기</summary><ul className="mt-2 space-y-2">{point.sources.map((source) => <li key={source.id}><Link href={`/records/${source.id}`} className="font-medium text-ink underline underline-offset-4">{source.title}</Link><p className="mt-1 whitespace-pre-wrap">“{source.quote}”</p></li>)}</ul></details></li>)}</ul></section> : null;
+        })}
+        {group.insights.length === 0 && <div className="space-y-4 border-t border-line pt-4"><Points title="이렇게 해 보세요" points={group.tips} tone="text-ink" /><Points title="아쉬웠던 점" points={group.bad} tone="text-accent" /><p className="text-xs text-muted">아래에서 묶인 기록을 직접 확인해 주세요.</p></div>}
+        {group.changes.length > 0 && <details className="border-t border-line pt-4 text-sm"><summary className="cursor-pointer font-medium">경험 전 예상과 실제 비교</summary><div className="mt-2 space-y-1 text-xs text-muted">{group.changes.map((change) => <p key={change.item}>{headline(change)}</p>)}</div></details>}
+        <details className="border-t border-line pt-4 text-sm"><summary className="cursor-pointer font-medium">기록 {group.count}건 살펴보기</summary><ul className="mt-2 space-y-2">{group.sourceRecords.map((record) => <li key={record.id}><Link href={`/records/${record.id}`} className="underline underline-offset-4">{record.title}</Link></li>)}</ul></details>
+      </div>
     </li>
   );
 }

@@ -99,6 +99,23 @@ describe("카테고리 리포트", () => {
     expect(payload.others).toHaveLength(2);
   });
 
+  it("원문이 확인되는 같은 묶음의 공개 기록만 조언의 근거로 연결한다", async () => {
+    const first = await publish({ title: "첫 여행", answers: ["준비가 오래 걸렸다", "지도를 내려받았다"] });
+    const second = await publish({ title: "혼자 여행", answers: ["일정이 짧았다", "교통편을 찾아봤다"] });
+    await publish({ title: "다른 경험", answers: ["다른 내용", "다른 방법"] });
+    fakeGenerator(async (input) => [{
+      ...group("여행", [numberOf(input, "첫 여행"), numberOf(input, "혼자 여행")]),
+      insights: [
+        { kind: "checklist", text: "지도를 준비하기", sources: [{ record: numberOf(input, "첫 여행"), quote: "지도를 내려받았다" }, { record: numberOf(input, "다른 경험"), quote: "다른 방법" }] },
+        { kind: "watch", text: "없는 내용", sources: [{ record: numberOf(input, "첫 여행"), quote: "없는 원문" }] },
+        { kind: "difference", text: "의견 차이", sources: [{ record: numberOf(input, "혼자 여행"), quote: "일정이 짧았다" }] },
+      ],
+    }]);
+    const payload = await (await getCategoryReport(OTHER_CATEGORY_ID)).json();
+    expect(payload.groups[0].insights).toEqual([{ kind: "checklist", text: "지도를 준비하기", sources: [{ id: first, title: "첫 여행", quote: "지도를 내려받았다" }] }]);
+    expect(payload.groups[0].sourceRecords.map((record: { id: string }) => record.id).sort()).toEqual([first, second].sort());
+  });
+
   it("사전 기록의 예상과 현실을 비교하고 회고의 예상은 제외한다", async () => {
     for (const [title, actual] of [["사전 하나", 10], ["사전 둘", 20], ["사전 셋", 30]] as const) {
       const response = await createRecord(otherBody({ title, writingType: "pre-record", expectation: { duration: 10 }, reality: undefined, realityText: undefined, answers: undefined, retryAdvice: undefined }));
@@ -161,7 +178,7 @@ describe("생성기 응답 읽기", () => {
       }),
     );
     expect(groups).toEqual([
-      { name: "자취 시작", records: [1, 2], keyPoint: "핵심", good: ["a", "b"], bad: ["d"], tips: ["1", "2", "3"], places: [] },
+      { name: "자취 시작", records: [1, 2], keyPoint: "핵심", good: ["a", "b"], bad: ["d"], tips: ["1", "2", "3"], places: [], insights: [] },
     ]);
     expect(() => parseGroups("{}")).toThrow();
     expect(() => parseGroups("not json")).toThrow();
