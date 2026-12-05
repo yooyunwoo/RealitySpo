@@ -427,13 +427,20 @@ const ORDER_BY: Record<RecordSort, string> = {
 };
 
 /** 공개된 `기타` 기록 목록 (기본은 최근에 현실이 추가된 순, 최대 PUBLIC_LIST_LIMIT건). categoryId가 null이면 모든 카테고리. */
-export async function listPublicOtherRecords(categoryId: string | null, sort: RecordSort = "latest", subcategory: string | null = null): Promise<PublicRecord[]> {
+export async function listPublicOtherRecords(categoryId: string | null, sort: RecordSort = "latest", subcategory: string | null = null, search = ""): Promise<PublicRecord[]> {
   const db = await getDb();
+  const keyword = search.trim().slice(0, 100);
   const result = await db.execute({
     sql: `${RECORD_SELECT}
           WHERE ${IS_PUBLIC_RECORD} AND r.topic_id IS NULL AND (? IS NULL OR r.category_id = ?) AND (? IS NULL OR r.subcategory = ?)
+          AND (? = '' OR instr(lower(coalesce(r.other_title, '')), lower(?)) > 0
+            OR instr(lower(coalesce(r.expectation_text, '')), lower(?)) > 0
+            OR instr(lower(coalesce(r.reality_text, '')), lower(?)) > 0
+            OR instr(lower(coalesce(r.retry_advice, '')), lower(?)) > 0
+            OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(r.reality_answers) THEN r.reality_answers ELSE '[]' END) answer
+                       WHERE instr(lower(coalesce(json_extract(answer.value, '$.answer'), '')), lower(?)) > 0))
           ORDER BY ${ORDER_BY[sort]} LIMIT ${PUBLIC_LIST_LIMIT}`,
-    args: [categoryId, categoryId, subcategory, subcategory],
+    args: [categoryId, categoryId, subcategory, subcategory, keyword, keyword, keyword, keyword, keyword, keyword],
   });
   // `기타` 기록에는 조건 태그가 없다.
   return result.rows.map((row) => toPublicRecord(row, []));

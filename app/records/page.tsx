@@ -27,9 +27,10 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
   const category = categories.find((candidate) => candidate.id === requested) ?? null;
   const requestedSubcategory = first(params.subcategory);
   const subcategory = category && isSubcategory(category.id, requestedSubcategory) ? requestedSubcategory : null;
+  const search = (first(params.q) ?? "").trim().slice(0, 100);
 
   const [records, counts] = await Promise.all([
-    listPublicOtherRecords(category?.id ?? null, sort, subcategory),
+    listPublicOtherRecords(category?.id ?? null, sort, subcategory, search),
     countPublicOtherRecords(),
   ]);
   const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
@@ -39,13 +40,22 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
     if (categoryId) query.set("categoryId", categoryId);
     if (categoryId === category?.id && subcategory) query.set("subcategory", subcategory);
     if (nextSort !== "latest") query.set("sort", nextSort);
+    if (search) query.set("q", search);
     const text = query.toString();
     return text ? `/records?${text}` : "/records";
   };
 
   return (
     <div className="space-y-8">
-      <MobileFilters categories={categories.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0 }))} categoryId={category?.id ?? null} subcategory={subcategory} sort={sort} total={total} />
+      <form action="/records" role="search" className="flex gap-2">
+        {category && <input type="hidden" name="categoryId" value={category.id} />}
+        {subcategory && <input type="hidden" name="subcategory" value={subcategory} />}
+        {sort !== "latest" && <input type="hidden" name="sort" value={sort} />}
+        <label htmlFor="record-search" className="sr-only">공개 경험 검색</label>
+        <input id="record-search" type="search" name="q" defaultValue={search} maxLength={100} placeholder="경험 이름이나 내용으로 검색" className="min-w-0 flex-1 rounded-lg border border-line bg-card px-4 py-2.5 text-sm" />
+        <button type="submit" className="rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-white">검색</button>
+      </form>
+      <MobileFilters categories={categories.map(({ id, name }) => ({ id, name, count: counts.get(id) ?? 0 }))} categoryId={category?.id ?? null} subcategory={subcategory} sort={sort} total={total} search={search} />
       <nav aria-label="경험 카테고리" className="hidden flex-wrap gap-2 sm:flex">
         <Link href={hrefFor(null, sort)} scroll={false} aria-current={category ? undefined : "page"} className={chipClass(!category)}>
           전체 {total}
@@ -64,10 +74,11 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
       </nav>
 
       <div className="flex items-center gap-4">
-      <DesktopSort categoryId={category?.id ?? null} subcategory={subcategory} sort={sort} />
+      <DesktopSort categoryId={category?.id ?? null} subcategory={subcategory} sort={sort} search={search} />
       {category && <form action="/records" className="flex min-w-0 items-center gap-2">
         <input type="hidden" name="categoryId" value={category.id} />
         {sort !== "latest" && <input type="hidden" name="sort" value={sort} />}
+        {search && <input type="hidden" name="q" value={search} />}
         <label className="flex min-w-0 items-center gap-2 whitespace-nowrap text-sm">세부 카테고리
           <select name="subcategory" defaultValue={subcategory ?? ""} className="min-w-0 max-w-40 rounded-lg border border-line bg-card px-3 py-2 text-sm">
             <option value="">전체</option>
@@ -77,11 +88,13 @@ async function CategoryRecords({ searchParams }: { searchParams: PageProps<"/rec
         <button type="submit" className="rounded-lg border border-ink px-3 py-2 text-sm">적용</button>
       </form>}
       </div>
-      {category && <CategoryReport key={`${category.id}-${subcategory ?? "all"}`} category={category} subcategory={subcategory} count={subcategory ? records.length : counts.get(category.id) ?? 0} />}
+      {category && !search && <CategoryReport key={`${category.id}-${subcategory ?? "all"}`} category={category} subcategory={subcategory} count={subcategory ? records.length : counts.get(category.id) ?? 0} />}
+
+      {search && <p className="text-sm text-muted">“{search}” 검색 결과 {records.length === 100 ? "100건 이상 (최대 100건 표시)" : `${records.length}건`} · 카테고리 숫자는 전체 공개 기록 기준입니다.</p>}
 
       {records.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line p-8 text-center text-muted">
-          <p>아직 공개된 기록이 없습니다.</p>
+          <p>{search ? "검색 결과가 없습니다. 다른 검색어를 입력하거나 카테고리를 바꿔 보세요." : "아직 공개된 기록이 없습니다."}</p>
           <Link href="/records/new" className="mt-4 inline-block rounded-full bg-accent px-5 py-2 text-sm font-medium text-white">
             경험 기록 쓰기
           </Link>

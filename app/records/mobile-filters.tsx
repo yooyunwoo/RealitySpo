@@ -3,12 +3,13 @@
 import { useRouter } from "next/navigation";
 import { RECORD_SORTS, type RecordSort } from "@/lib/experience";
 
-export function MobileFilters({ categories, categoryId, subcategory, sort, total }: {
+export function MobileFilters({ categories, categoryId, subcategory, sort, total, search }: {
   categories: { id: string; name: string; count: number }[];
   categoryId: string | null;
   subcategory: string | null;
   sort: RecordSort;
   total: number;
+  search: string;
 }) {
   const router = useRouter();
 
@@ -17,6 +18,7 @@ export function MobileFilters({ categories, categoryId, subcategory, sort, total
     if (nextCategory) params.set("categoryId", nextCategory);
     if (nextCategory === categoryId && subcategory) params.set("subcategory", subcategory);
     if (nextSort !== "latest") params.set("sort", nextSort);
+    if (search) params.set("q", search);
     const query = params.toString();
     router.push(query ? `/records?${query}` : "/records", { scroll: false });
   }
@@ -40,13 +42,14 @@ export function MobileFilters({ categories, categoryId, subcategory, sort, total
   );
 }
 
-export function DesktopSort({ categoryId, subcategory, sort }: { categoryId: string | null; subcategory: string | null; sort: RecordSort }) {
+export function DesktopSort({ categoryId, subcategory, sort, search }: { categoryId: string | null; subcategory: string | null; sort: RecordSort; search: string }) {
   const router = useRouter();
   function changeSort(nextSort: string) {
     const params = new URLSearchParams();
     if (categoryId) params.set("categoryId", categoryId);
     if (subcategory) params.set("subcategory", subcategory);
     if (nextSort !== "latest") params.set("sort", nextSort);
+    if (search) params.set("q", search);
     const query = params.toString();
     router.push(query ? `/records?${query}` : "/records", { scroll: false });
   }
