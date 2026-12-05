@@ -3,6 +3,9 @@ import { errorResponse, serverError } from "@/lib/http";
 import { allSubcategories, isSubcategory } from "@/lib/subcategories";
 
 type Evidence = { id: number; title: string; category: string; subcategory: string | null; answers: string[]; advice: string | null };
+const MAX_ANSWER_RECORDS = 20;
+const MAX_ANSWERS_PER_RECORD = 3;
+const MAX_EVIDENCE_TEXT_LENGTH = 500;
 
 /** 공개 기록만 모델에 전달하고, 응답의 기록 수는 서버가 검증된 번호로 센다. */
 export async function POST(request: Request): Promise<Response> {
@@ -65,15 +68,15 @@ export async function POST(request: Request): Promise<Response> {
         ? (record.category.id === "study-career-work" && subcategory === "팀플") || (record.category.id === "dev-digital" && subcategory === "팀 프로젝트")
         : groups.some((group) => group.categoryId === record.category.id && (!group.subcategories.length || (subcategory && group.subcategories.includes(subcategory))));
       return matches ? [{ ...record, subcategory }] : [];
-    });
+    }).slice(0, MAX_ANSWER_RECORDS);
     if (!records.length) return Response.json(empty);
     const evidence: Evidence[] = records.map((record, index) => ({
       id: index + 1,
       title: record.other?.title ?? "",
       category: record.category.name,
       subcategory: record.subcategory ?? null,
-      answers: record.other?.answers.map(({ answer }) => answer) ?? [],
-      advice: record.retryAdvice,
+      answers: record.other?.answers.slice(0, MAX_ANSWERS_PER_RECORD).map(({ answer }) => answer.slice(0, MAX_EVIDENCE_TEXT_LENGTH)) ?? [],
+      advice: record.retryAdvice?.slice(0, MAX_EVIDENCE_TEXT_LENGTH) ?? null,
     }));
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",

@@ -18,6 +18,7 @@
 | 공개 기록과 동일 조건 탐색 | 기록은 기본 비공개입니다. 공개한 기록은 작성자 표시 없이 보이며, 고른 조건 태그가 모두 같은 기록만 모아 볼 수 있습니다. |
 | 집계 | 같은 조건의 공개 기록을 작성 유형별로 모아 응답 수, 분포, 중앙값, 범위, 예상 대비 변화(사전 기록형만)를 보여 줍니다. 3건 미만이면 "표본 부족"만 표시합니다. |
 | 카테고리 리포트 | 카테고리별 공개 기록의 예상 대비 변화 비율은 서버가 직접 세고, 공개 기록의 글(경험 이름·예상·현실·다시 한다면?)을 OpenAI API에 넘겨 요약·좋았던 점·아쉬웠던 점을 만듭니다. 비공개·숨긴 기록과 고유 주소는 넘기지 않습니다. |
+| 경험에 질문하기 | 공개 경험을 찾거나 질문에 관련된 내용을 요약합니다. 최근 공개 기록 100건에서 분야를 고르고 관련 기록 최대 20건을 살펴보므로 오래된 기록이나 일부 내용은 빠질 수 있습니다. |
 | 기타 기록과 제안 | 목록에 없는 경험은 카테고리의 `기타`로 경험 이름과 글을 남깁니다(집계 제외). 새 카테고리·세부 주제·조건 태그를 제안할 수 있습니다. |
 | 신고 | 부적절한 공개 기록을 신고할 수 있습니다. 신고만으로는 숨겨지지 않고, 운영자가 확인한 뒤 숨기거나 삭제합니다. |
 
@@ -28,7 +29,7 @@
 - **Next.js 16** (App Router, Cache Components) · React 19 · TypeScript
 - **Tailwind CSS 4**
 - **Turso** (libSQL/SQLite) · `@libsql/client`
-- **OpenAI API** (현실 리포트, 서버에서만 호출)
+- **OpenAI API** (리포트·카테고리 요약·경험 질문 등, 서버에서만 호출)
 - **Vitest** (HTTP API 테스트) · ESLint
 - **Vercel** 배포 (`main`에 push하면 자동 배포)
 
@@ -46,7 +47,7 @@ npm install
 # 로컬 파일 DB로 시작할 때 (Turso 계정 없이)
 TURSO_DATABASE_URL=file:local.db
 TURSO_AUTH_TOKEN=
-OPENAI_API_KEY=sk-...   # 없으면 현실 리포트 자리에 실패 안내만 나옵니다
+OPENAI_API_KEY=sk-...   # 없으면 AI 기능을 사용할 수 없습니다
 ```
 
 ```bash
@@ -61,8 +62,8 @@ npm run dev     # http://localhost:3000
 |---|---|---|
 | `TURSO_DATABASE_URL` | 예 | Turso DB 주소(`libsql://...`). 로컬은 `file:local.db` |
 | `TURSO_AUTH_TOKEN` | 원격 DB일 때 | Turso 인증 토큰 |
-| `OPENAI_API_KEY` | 리포트에 필요 | 현실 리포트 생성용. 서버에서만 쓰고 화면에 나오지 않습니다 |
-| `OPENAI_MODEL` | 아니요 | 리포트 모델. 기본 `gpt-4.1-mini` |
+| `OPENAI_API_KEY` | AI 기능에 필요 | 서버에서만 쓰고 화면에 나오지 않습니다 |
+| `OPENAI_MODEL` | 아니요 | AI 기능에 사용할 모델. 기본 `gpt-4.1-mini` |
 | `MIN_SAMPLE_SIZE` | 아니요 | 최소 표본 수. 기본 3 |
 
 Vercel에는 같은 이름으로 Project Settings → Environment Variables에 넣습니다.
@@ -75,7 +76,7 @@ npm test        # 테스트만
 npm run build   # 프로덕션 빌드
 ```
 
-테스트는 라우트 핸들러에 실제 요청과 같은 `Request`를 보내는 **HTTP API 테스트**입니다. 메모리 DB(`:memory:`)에서 돌아 실제 DB에 영향이 없습니다. OpenAI 호출만 받은 입력을 기록하는 가짜 생성기로 바꿔, "숫자 집계만 넘어가는지"를 검증합니다.
+테스트는 라우트 핸들러에 실제 요청과 같은 `Request`를 보내는 **HTTP API 테스트**입니다. 메모리 DB(`:memory:`)에서 돌아 실제 DB에 영향이 없습니다. OpenAI 호출은 가짜 응답으로 대체해 요청과 응답 처리를 검증합니다.
 
 ## 폴더 구조
 
@@ -85,7 +86,7 @@ app/
   records/new/              경험 기록 쓰기
   records/[id]/             경험 기록 보기·작성자 관리·신고
   records/                  공개 기록(세부 주제·조건 필터, 집계, 현실 리포트)
-  records/other/            기타 기록 목록
+  components/experience-chat.tsx  경험 질문 창
   suggest/                  제안하기
   api/                      HTTP API (아래 표)
 lib/
@@ -118,6 +119,10 @@ docs/operations.md          운영 메모 (Turso 대시보드 SQL)
 | `GET /api/other-records?categoryId=` | 카테고리별 공개 기록 목록 |
 | `GET /api/category-reports?categoryId=` | 카테고리 리포트: AI가 비슷한 경험끼리 묶고 핵심 한 줄·좋았던 점·아쉬웠던 점, 비율은 서버가 계산 |
 | `POST /api/suggestions` | 카테고리·세부 주제·조건 태그 제안 |
+| `POST /api/experience-chat` | 공개 경험 검색 및 질문 답변 |
+| `POST /api/category-recommendation` | 입력한 경험에 맞는 카테고리 추천 |
+
+경험 질문은 최근 공개 기록을 최대 100건 조회하며, 관련 기록 중 최신 20건만 답변 생성에 사용합니다. 기록당 답변은 앞의 3개까지, 답변과 조언은 각각 앞의 500자까지 AI에 전달합니다. 따라서 검색 결과와 요약은 전체 공개 기록의 완전한 목록이 아닙니다.
 
 작성자 확인은 **소유 키**로 합니다. 작성할 때 서버가 추측할 수 없는 무작위 값을 한 번만 돌려주고, 작성한 브라우저가 이를 localStorage에 보관합니다. 소유 키는 URL이나 헤더가 아니라 요청 본문으로만 보내며, 서버에는 SHA-256 해시로만 저장합니다. 브라우저 데이터를 지우면 그 기록은 더 이상 고칠 수 없습니다.
 
