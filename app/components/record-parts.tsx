@@ -1,5 +1,6 @@
 // 경험 기록을 보여 주는 조각들. 상태가 없어서 서버·클라이언트 컴포넌트 어디서든 쓸 수 있다.
 import Link from "next/link";
+import { SavePreparation } from "./save-preparation";
 import { guideFor, guideItemMap } from "@/lib/category-guide";
 import {
   COMMON_ITEM_INFO,
@@ -120,7 +121,7 @@ export function ComparisonTable({
 }
 
 /** `기타` 기록의 서술형 사전 예상 · 현실 */
-export function TextComparison({ other, embedded = false }: { other: OtherContent; embedded?: boolean }) {
+export function TextComparison({ other, embedded = false, source }: { other: OtherContent; embedded?: boolean; source?: { id: string; title: string } }) {
   return (
     <div className={embedded ? "space-y-5" : `grid gap-3 ${other.expectationText ? "sm:grid-cols-2" : ""}`}>
       {other.expectationText && <section className={embedded ? "border-t border-line pt-5" : "rounded-2xl border border-line bg-card p-4 sm:p-5"}>
@@ -136,11 +137,12 @@ export function TextComparison({ other, embedded = false }: { other: OtherConten
               <div key={question}>
                 <dt className="text-xs font-medium leading-relaxed text-muted">{question}</dt>
                 <dd className="mt-1.5 whitespace-pre-wrap text-base font-medium leading-relaxed text-ink">{answer}</dd>
+                {source && answer.trim() && <SavePreparation text={answer} sourceId={source.id} sourceTitle={source.title} />}
               </div>
             ))}
           </dl>
         )}
-        {other.realityText && <p className="mt-2 whitespace-pre-wrap text-sm">{other.realityText}</p>}
+        {other.realityText && <><p className="mt-2 whitespace-pre-wrap text-sm">{other.realityText}</p>{source && <SavePreparation text={other.realityText} sourceId={source.id} sourceTitle={source.title} />}</>}
       </section>
     </div>
   );
@@ -150,8 +152,10 @@ export function TextComparison({ other, embedded = false }: { other: OtherConten
 export function RecordComparison({
   record,
   embedded = false,
+  source,
 }: {
   embedded?: boolean;
+  source?: { id: string; title: string };
   record: {
     category: { id: string };
     topic: { items: CommonItem[] } | null;
@@ -178,7 +182,7 @@ export function RecordComparison({
             embedded={embedded}
           />
         )}
-        <TextComparison other={record.other} embedded={embedded} />
+        <TextComparison other={record.other} embedded={embedded} source={source} />
       </div>
     );
   }
@@ -248,12 +252,13 @@ export function PublicRecordView({ record, compact = false }: { record: PublicRe
         </div>
         <p className="text-xs text-muted">{publicMeta(record)}</p>
       </header>
-      <RecordComparison record={record} />
+      <RecordComparison record={record} source={compact ? undefined : { id: record.id, title }} />
       {!compact && record.other && <CategoryReportLink category={record.category} />}
       {record.retryAdvice && (
         <section className="rounded-2xl border border-line bg-card p-4 sm:p-5">
           <h3 className="mb-1 text-sm font-bold">다시 한다면?</h3>
           <p className="whitespace-pre-wrap text-sm">{record.retryAdvice}</p>
+          {!compact && <SavePreparation text={record.retryAdvice} sourceId={record.id} sourceTitle={title} />}
         </section>
       )}
       </div>

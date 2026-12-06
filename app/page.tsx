@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RecentRecords } from "./recent-records";
+import { PreparationList } from "./preparation-list";
 
 export default function Home() {
   return (
@@ -25,6 +26,11 @@ export default function Home() {
             다른 사람들의 현실 보기
           </Link>
         </div>
+      </section>
+
+      <section id="preparation" className="scroll-mt-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
+        <h2 className="mb-4 font-bold">내 준비 목록</h2>
+        <PreparationList />
       </section>
 
       <section className="rounded-2xl border border-line bg-card p-4 sm:p-6">
