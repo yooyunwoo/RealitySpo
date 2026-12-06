@@ -25,7 +25,7 @@ export function PreparationList() {
     {items.length === 0 ? <p className="rounded-lg border border-dashed border-line p-4 text-sm text-muted">아직 준비할 일이 없어요. <Link href="/records" className="underline underline-offset-2">공개 경험</Link>에서 도움이 된 내용을 담아 보세요.</p> :
       <ul className="divide-y divide-line rounded-lg border border-line">{items.map((item) => <li key={item.id} className="flex items-start gap-3 p-3 text-sm">
         <input type="checkbox" checked={item.done} onChange={(event) => save(items.map((entry) => entry.id === item.id ? { ...entry, done: event.target.checked } : entry))} aria-label={`${item.text} 완료`} className="mt-1" />
-        <div className="min-w-0 flex-1"><p className={`whitespace-pre-wrap break-words ${item.done ? "text-muted line-through" : ""}`}>{item.text}</p>{item.sourceId && item.sourceTitle && <Link href={`/records/${encodeURIComponent(item.sourceId)}`} className="mt-1 inline-block text-xs text-muted underline underline-offset-2">출처: {item.sourceTitle}</Link>}</div>
+        <div className="min-w-0 flex-1"><p className={`whitespace-pre-wrap break-words ${item.done ? "text-muted line-through" : ""}`}>{item.text}</p>{item.sourceId && item.sourceTitle && <Link href={`/records/${encodeURIComponent(item.sourceId)}`} className="mt-1 inline-block text-xs text-muted underline underline-offset-2">출처: {item.sourceTitle}</Link>}{item.sourceLabel && <p className="mt-1 text-xs text-muted">출처: {item.sourceLabel}</p>}</div>
         <button type="button" onClick={() => save(items.filter((entry) => entry.id !== item.id))} aria-label={`${item.text} 삭제`} className="shrink-0 text-xs text-muted underline underline-offset-2">삭제</button>
       </li>)}</ul>}
     {error && <p role="alert" className="text-sm text-accent">{error}</p>}

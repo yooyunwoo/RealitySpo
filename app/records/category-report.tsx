@@ -4,6 +4,8 @@
 // 한눈에 볼 핵심만 펼쳐 두고, 좋았던 점·아쉬웠던 점과 묶인 기록은 눌러서 본다.
 // 기록에 이름이 나온 가게·서비스가 있으면 그 사이트를 함께 걸어 준다 (없으면 그 자리를 아예 비운다).
 import { useState } from "react";
+import Link from "next/link";
+import { readPreparationList, writePreparationList } from "@/lib/preparation-list";
 import type { CategoryReportResult, ExperienceGroup, Insight, ItemChange, Place } from "@/lib/category-report";
 
 const WORDS: Record<ItemChange["item"], { more: string; same: string; less: string }> = {
@@ -35,32 +37,29 @@ function Points({ title, points, tone }: { title: string; points: string[]; tone
 }
 
 function Checklist({ name, points }: { name: string; points: string[] }) {
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">("idle");
+  const [message, setMessage] = useState("");
   if (!points.length) return null;
-  const text = [`${name} 준비 체크리스트`, ...points.map((point) => `☐ ${point}`)].join("\n");
+  const sourceLabel = `${name} AI 체크리스트`;
 
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyState("copied");
-    } catch {
-      setCopyState("manual");
-    }
+  function save() {
+    const existing = readPreparationList();
+    const unique = [...new Set(points.map((point) => point.trim()).filter(Boolean))];
+    const additions = unique.filter((text) => !existing.some((item) => item.sourceLabel === sourceLabel && item.text === text));
+    if (!additions.length) { setMessage("이미 준비 목록에 담긴 항목이에요."); return; }
+    const next = additions.map((text) => ({ id: crypto.randomUUID(), text, done: false, sourceLabel }));
+    setMessage(writePreparationList([...next, ...existing]) ? `${next.length}개 항목을 준비 목록에 담았어요.` : "저장하지 못했어요. 브라우저 저장 공간과 설정을 확인해 주세요.");
   }
 
   return <section className="border-t border-line pt-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h4 className="text-sm font-bold">시작 전 체크리스트</h4>
-      <button type="button" onClick={copy} className="rounded-full border border-line px-3 py-1.5 text-xs font-medium hover:border-ink">체크리스트 복사</button>
+      <button type="button" onClick={save} className="rounded-full border border-line px-3 py-1.5 text-xs font-medium hover:border-ink">준비 목록에 담기</button>
     </div>
     <p className="mt-1 text-xs text-muted">공개 경험에서 확인한 준비 사항이에요.</p>
     <ul className="mt-3 space-y-2">
       {points.map((point, index) => <li key={`${index}-${point}`} className="flex gap-2 text-sm leading-relaxed"><span aria-hidden="true" className="shrink-0">☐</span><span>{point}</span></li>)}
     </ul>
-    <p role="status" className="mt-3 text-xs text-muted">{copyState === "copied" ? "복사했어요. 메모장이나 채팅에 붙여 넣을 수 있어요." : "나중에 다시 볼 수 있도록 복사해 두세요."}</p>
-    {copyState === "manual" && <label className="mt-2 block text-xs text-muted">자동 복사가 되지 않았어요. 아래 내용을 선택해 복사해 주세요.
-      <textarea readOnly value={text} onFocus={(event) => event.currentTarget.select()} rows={Math.min(points.length + 1, 5)} className="mt-2 w-full rounded-lg border border-line bg-paper p-2 text-sm text-ink" />
-    </label>}
+    <p role="status" className="mt-3 text-xs text-muted">{message || "준비 목록에 담아 나중에 하나씩 확인해 보세요."} {message && !message.startsWith("저장하지") && <Link href="/#preparation" className="underline underline-offset-2">내 준비 목록 보기</Link>}</p>
   </section>;
 }
 

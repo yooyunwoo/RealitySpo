@@ -1,4 +1,4 @@
-export type PreparationItem = { id: string; text: string; done: boolean; sourceId?: string; sourceTitle?: string };
+export type PreparationItem = { id: string; text: string; done: boolean; sourceId?: string; sourceTitle?: string; sourceLabel?: string };
 
 const KEY = "realityspo:preparation-list";
 const EVENT = "realityspo:preparation-list-change";
@@ -16,7 +16,8 @@ export function readPreparationList(): PreparationItem[] {
       item !== null && typeof item === "object" && typeof item.id === "string" &&
       typeof item.text === "string" && typeof item.done === "boolean" &&
       (item.sourceId === undefined || typeof item.sourceId === "string") &&
-      (item.sourceTitle === undefined || typeof item.sourceTitle === "string")) : EMPTY;
+      (item.sourceTitle === undefined || typeof item.sourceTitle === "string") &&
+      (item.sourceLabel === undefined || typeof item.sourceLabel === "string")) : EMPTY;
     return cachedItems;
   } catch {
     cachedText = null;
