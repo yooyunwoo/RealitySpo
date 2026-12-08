@@ -22,7 +22,15 @@ export function ExperienceChat() {
     try {
       const response = await fetch("/api/experience-chat", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ question: text, previousQuestions: messages.slice(-3).map((message) => message.question) }),
+        body: JSON.stringify({
+          question: text,
+          previousTurns: messages.slice(-3).map((message) => ({
+            question: message.question,
+            answer: message.answer.mode === "search"
+              ? message.answer.matches.slice(0, 3).map((match) => match.title).join(" / ")
+              : message.answer.points.slice(0, 3).map((point) => point.text).join(" / "),
+          })),
+        }),
       });
       if (!response.ok) throw new Error("질문 실패");
       const answer: Answer = await response.json();
