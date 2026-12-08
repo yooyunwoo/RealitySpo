@@ -53,7 +53,6 @@ export function ExperienceChat() {
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
         <p className="text-sm leading-relaxed">궁금한 경험을 물어보세요. 기록에서 도움이 될 만한 이야기를 찾아드릴게요.</p>
-        <p className="text-xs text-muted">최근 공개 기록 100건 중 관련 기록 최대 20건을 살펴봐요. 오래된 기록이나 일부 내용은 빠질 수 있어요.</p>
         {messages.length === 0 && <div className="flex flex-wrap gap-2">{suggestions.map((item) => <button key={item} type="button" onClick={() => ask(item)} disabled={loading} className="rounded-full border border-line px-3 py-2 text-left text-xs hover:border-ink disabled:opacity-50">{item}</button>)}</div>}
         {messages.map(({ question: asked, answer }, index) => <div key={`${index}-${asked}`} className="space-y-3">
           <p className="ml-8 rounded-2xl rounded-br-sm bg-ink px-4 py-3 text-sm text-paper">{asked}</p>
