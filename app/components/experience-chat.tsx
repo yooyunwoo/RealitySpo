@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 
-type Answer = { mode: "search" | "answer"; matches: { id: string; title: string; category: string; subcategory: string | null; preview: string | null }[]; points: { text: string; count: number }[]; sampleCount: number; exampleCount: number };
+type Answer = { mode: "search" | "answer"; matches: { id: string; title: string; category: string; subcategory: string | null; preview: string | null }[]; points: { text: string; count: number }[]; sampleCount: number; exampleCount: number; context?: { categoryId: string; subcategories: string[] }[] };
 type Exchange = { question: string; answer: Answer };
 const suggestions = ["취업 경험 찾아줘", "팀플에서 어떤 점이 어려웠나요?", "자격증 공부에 도움이 된 방법은?"];
 
@@ -30,6 +30,7 @@ export function ExperienceChat() {
               ? message.answer.matches.slice(0, 3).map((match) => match.title).join(" / ")
               : message.answer.points.slice(0, 3).map((point) => point.text).join(" / "),
           })),
+          previousContext: messages.at(-1)?.answer.context,
         }),
       });
       if (!response.ok) throw new Error("질문 실패");
