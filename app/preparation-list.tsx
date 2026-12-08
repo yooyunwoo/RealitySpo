@@ -29,6 +29,5 @@ export function PreparationList() {
         <button type="button" onClick={() => save(items.filter((entry) => entry.id !== item.id))} aria-label={`${item.text} 삭제`} className="shrink-0 text-xs text-muted underline underline-offset-2">삭제</button>
       </li>)}</ul>}
     {error && <p role="alert" className="text-sm text-accent">{error}</p>}
-    <p className="text-xs text-muted">준비 목록은 이 브라우저에만 저장돼요. 브라우저 데이터를 지우면 목록도 사라집니다.</p>
   </div>;
 }
